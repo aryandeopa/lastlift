@@ -1,8 +1,10 @@
 import {
-  AmbientLight, BackSide, BufferAttribute, Color, DirectionalLight, Mesh, MeshBasicMaterial,
+  AmbientLight, BackSide, BufferAttribute, Color, DirectionalLight, Fog, Mesh, MeshBasicMaterial,
   PerspectiveCamera, PointLight, Scene, SphereGeometry, Texture, WebGLRenderer,
 } from 'three';
 import { COLORS, MOTION, RENDER, TITLE } from '../config';
+import type { Mood } from '../game/rules';
+import { Body, STILL } from './body';
 import type { Finish } from './finish';
 import { eachMesh, Models, spawn } from './load';
 
@@ -11,14 +13,18 @@ export class TitleView {
   private scene = new Scene();
   private camera = new PerspectiveCamera(TITLE.camera.fov, 1, 1, 400);
 
+  private people: { body: Body; waves: boolean }[] = [];
+
   constructor(private renderer: WebGLRenderer, private finish: Finish, models: Models, reflections: Texture) {
     this.scene.environment = reflections;
+    this.scene.fog = new Fog(TITLE.haze.colour, TITLE.haze.near, TITLE.haze.far);
     const hotel = models.Hotel;
     for (const [name, x, y, z, turn, hoodie] of TITLE.guests) {
       const guest = spawn(models, name, hoodie ?? COLORS.hoodies[0]);
       guest.position.set(x, y, z);
       guest.rotation.y = turn;
       this.scene.add(guest);
+      this.people.push({ body: new Body(guest, name.split('_').pop() as Mood, this.people.length * 0.37), waves: /^(Human|Mutant).*happy$/.test(name) });
     }
     eachMesh(hotel, (mesh) => { mesh.castShadow = mesh.receiveShadow = true; });
     this.scene.add(hotel, sky());
@@ -30,7 +36,7 @@ export class TitleView {
     Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 26, bottom: -20, near: 1, far: 90 });
     sun.shadow.bias = -0.0008;
     sun.shadow.normalBias = 0.05;
-    // Nothing in this scene moves except the camera, so one shadow drawing is enough.
+    // People only sway on the spot, so one shadow drawing is enough.
     sun.shadow.autoUpdate = false;
     sun.shadow.needsUpdate = true;
     this.renderer.shadowMap.needsUpdate = true;
@@ -48,18 +54,29 @@ export class TitleView {
     this.render(0, true);
   }
 
-  render(now: number, still: boolean) {
+  render(now: number, still: boolean, push = 0) {
     const c = this.renderer.domElement, aspect = c.clientWidth / Math.max(1, c.clientHeight);
     const { pos, look, fov } = TITLE.camera, { sway, rise, seconds } = MOTION.titleDrift;
     const turn = still ? 0 : (now / 1000 / seconds) * Math.PI * 2;
-    this.camera.position.set(pos[0] + Math.sin(turn) * sway, pos[1] + Math.sin(turn * 0.7) * rise, pos[2]);
-    this.camera.lookAt(...look);
+    const { close } = TITLE, near = (a: number, b: number) => a + (b - a) * push;
+    this.camera.position.set(near(pos[0] + Math.sin(turn) * sway, close.pos[0]), near(pos[1] + Math.sin(turn * 0.7) * rise, close.pos[1]), near(pos[2], close.pos[2]));
+    this.camera.lookAt(near(look[0], close.look[0]), near(look[1], close.look[1]), near(look[2], close.look[2]));
     const half = Math.max(Math.tan((fov * Math.PI) / 360), TITLE.halfWidth / aspect);
     this.camera.fov = (Math.atan(half) * 360) / Math.PI;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+    // Now and then someone in a good mood throws their arms up at the window.
+    if (!still || !now) this.people.forEach(({ body, waves }, i) => {
+      const t = ((now / 1000 + i * 2.3) % 14) - 11;
+      const up = waves && t > 0 ? Math.min(1, t * 3, (3 - t) * 3) : 0;
+      body.pose(now, { ...STILL, cheer: up * up * (3 - 2 * up) });
+    });
     this.renderer.toneMappingExposure = 1;
+    // Everything here is far off, so traced shade would cost a lot and hardly show.
+    const traced = this.finish.bounce.enabled;
+    this.finish.bounce.enabled = false;
     this.finish.render(this.scene, this.camera);
+    this.finish.bounce.enabled = traced;
   }
 }
 

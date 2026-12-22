@@ -6,7 +6,7 @@ import { summarise } from '../src/data/summary';
 const turn = (over: Partial<TurnRecord>): TurnRecord => ({
   session: 's', recordedAt: '2026-01-01T00:00:00.000Z', ride: 4, floor: 5, light: 'day', switched: false, switchDirection: '',
   passengerMood: 'sad', passengerKind: 'human', guestMood: 'sad', guestKind: 'mutant', guestModel: 'Mutant_sad', hoodie: '#6A45B5',
-  correctAnswer: 'letIn', playerAnswer: 'letIn', correct: true, reactionTime: 700, walkTime: 1900, cueTime: 900,
+  correctAnswer: 'letIn', playerAnswer: 'letIn', correct: true, reactionTime: 700, walkTime: 1900, cueTime: 900, previewTime: 300,
   passengerChanged: false, rulesAgree: false, afterMistake: false, afterPause: false, worstFrame: 17, input: 'touch',
   screenWidth: 390, screenHeight: 844, ...over,
 });

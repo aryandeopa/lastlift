@@ -25,8 +25,10 @@ export interface TurnRecord {
   /** Empty when there was no press. */
   reactionTime: number | null;
   walkTime: number;
-  /** How long day or night was in view before the guest appeared, doors opening included. */
+  /** How long the light had been day or night before the gate opened on this guest. */
   cueTime: number;
+  /** How long the waiting guest could already be seen, through the gate or past someone getting off, before that. */
+  previewTime: number;
   passengerChanged: boolean;
   rulesAgree: boolean;
   afterMistake: boolean;

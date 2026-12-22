@@ -2,10 +2,8 @@ import { COLORS, GUESTS, Light, rideConfig } from '../config';
 import { pick, Rng, shuffled, wholeBetween } from './random';
 import { Answer, correctAnswer, Face, Kind, Mood } from './rules';
 
-export type CharacterModel =
-  | `Human_${'man' | 'woman'}_${Mood}`
-  | `Mutant_${Mood}`
-  | 'Mutant_slightly_sad';
+/** Which body, then which face. */
+export type CharacterModel = `Human_${'man' | 'woman'}_${Mood}` | `Mutant_${Mood}`;
 export interface Character extends Face { model: CharacterModel; hoodie: string }
 export interface Turn {
   floor: number;
@@ -32,11 +30,9 @@ export function makeRide(ride: number, rng: Rng): Turn[] {
   const floors = wholeBetween(rng, cfg.floors);
   const lights = makeLights(floors, cfg.light, cfg.switchChance, rng);
   const combos = makeCombos(lights, rng);
-  const cast = casting(moodsIn(ride), rng);
+  const cast = casting(cfg.moods, rng);
   return deal([], cast.first(), lights, combos, cast);
 }
-
-const moodsIn = (ride: number): Mood[] => (rideConfig(ride).angry ? ['happy', 'sad', 'angry'] : ['happy', 'sad']);
 
 /**
  * New guests from floor `index` on, for when a turn is thrown away. The lights
@@ -50,7 +46,7 @@ export function redeal(ride: number, turns: Turn[], index: number, rng: Rng): Tu
     sameMood: t.passenger.mood === t.guest.mood, sameKind: t.passenger.kind === t.guest.kind,
   }));
   const before = past.map((t) => t.answer === 'letIn');
-  return deal(past, turns[index].passenger, lights, order(left, lights.slice(index), before, rng), casting(moodsIn(ride), rng));
+  return deal(past, turns[index].passenger, lights, order(left, lights.slice(index), before, rng), casting(rideConfig(ride).moods, rng));
 }
 
 function deal(past: Turn[], first: Character, lights: Light[], combos: Combo[], cast: ReturnType<typeof casting>): Turn[] {
@@ -110,15 +106,12 @@ function longestRun(list: boolean[]): number {
   return best;
 }
 
-function casting(moods: Mood[], rng: Rng) {
+function casting(moods: readonly Mood[], rng: Rng) {
   // Men and women come from a two-card deck per mood, so neither can run ahead.
   const decks = new Map<Mood, ('man' | 'woman')[]>();
   const make = (kind: Kind, mood: Mood, notHoodie?: string): Character => {
     const hoodie = pick(rng, COLORS.hoodies.filter((h) => h !== notHoodie));
-    if (kind === 'mutant') {
-      const subtle = GUESTS.useSlightlySad && mood === 'sad' && rng() < 0.5;
-      return { kind, mood, model: subtle ? 'Mutant_slightly_sad' : `Mutant_${mood}`, hoodie };
-    }
+    if (kind === 'mutant') return { kind, mood, model: `Mutant_${mood}`, hoodie };
     if (!decks.get(mood)?.length) decks.set(mood, shuffled(rng, ['man', 'woman'] as const));
     return { kind, mood, model: `Human_${decks.get(mood)!.pop()!}_${mood}`, hoodie };
   };

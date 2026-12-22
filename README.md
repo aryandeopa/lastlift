@@ -19,7 +19,7 @@ npm run dev
 | `npm test` | Runs the unit tests for rules, guest balance, scoring and research figures |
 | `npm run build` | Checks types and writes the finished game to `dist/` |
 | `npm run preview` | Serves `dist/` to try the finished build |
-| `npm run models -- "<folder>"` | Compresses the original GLBs from a folder into `public/models/` |
+| `npm run models -- "<originals>" "<rebuilt>"` | Gives the characters their skeletons and compresses every GLB into `public/models/` |
 
 To play on a phone on the same Wi-Fi, run `npm run dev -- --host` and open the network address it prints.
 
@@ -35,7 +35,7 @@ Tap or click the buttons on screen or in the lift. On a keyboard, `←` or `A` l
 
 | Option | Effect |
 |---|---|
-| `?ride=4` | Starts at that ride |
+| `?ride=4` | Starts at that ride, without the story |
 | `?seed=5` | Deals the same guests every time |
 | `?research=1` | Adds a Results link on the title and shift-over screens |
 
@@ -47,7 +47,7 @@ Everything you can tune is in `src/config.ts`. Save the file while `npm run dev`
 
 | To change | Edit |
 |---|---|
-| Rides: light, floors, switch chance, walk time, angry faces | `RIDES` |
+| Rides: light, floors, switch chance, walk time, which emotions | `RIDES` |
 | Shortest walk time, and how fast guests speed up | `WALK` |
 | Points, streaks and the speed bonus | `POINTS` |
 | Lives | `LIVES` |
@@ -56,8 +56,11 @@ Everything you can tune is in `src/config.ts`. Save the file while `npm run dev`
 | Hoodie and button colours | `COLORS` |
 | Day and night lighting | `LIGHTS` |
 | Cameras and where people stand | `CAMERA`, `PLACE` |
-| How the lift travels between floors, and its marble floor | `TRAVEL` |
-| Bloom, floor reflections, lacquered wood | `FINISH` |
+| How the lift travels between floors, its gate and its marble floor | `TRAVEL` |
+| How people walk, stand and gesture in each mood | `BODY` |
+| Pace of the story opening | `STORY` |
+| Haze, mist and dust | `AIR` |
+| Traced light, sunbeams, bloom, reflections, lacquered wood | `FINISH` |
 | Picture quality on slow devices | `QUALITY` |
 
 Run `npm test` afterwards. Some tests check the numbers from the design, so they fail on purpose when you change those numbers. Update the test if the change is intended.
@@ -70,11 +73,12 @@ Keep the mistake dips safe: `MOTION.dips` divided by `TIMING.mistake` in seconds
 src/config.ts        all tunable numbers
 src/game/            rules, guest schedule, lives and score (no Three.js)
 src/play.ts          the steps of a turn, and what moves in each
+src/story.ts         the opening story and its guided tries
 src/scene/           loading, lights, cameras, title view, characters
 src/ui/              screens, HUD, input, settings
 src/audio/           generated sounds
 src/data/            saving turns, research figures, CSV
-scripts/             model compression
+scripts/             rebuilding, rigging and compressing the models
 tests/               unit tests
 ```
 
@@ -86,7 +90,6 @@ From the brief:
 - A mistake restarts the same ride.
 - After losing all lives, "Try again" restarts that ride with three lives.
 - Walk time never goes below 900 ms. This needs testing with real players.
-- Angry faces start at ride 6.
 
 Chosen while building:
 
@@ -96,21 +99,25 @@ Chosen while building:
 - Winning a ride always earns at least one star.
 - A third turn in a row with no press is dropped, and the game asks "Still there?". Otherwise it would always end the shift first.
 - Pausing throws the current guest away and a new one comes, so pausing to think does not help.
-- After a Let in, the doors stay open 550 ms longer while the earlier passenger gets off.
-- The mistake effect lasts 800 ms rather than 400 ms, because two dips in 400 ms would break the flicker limit.
+- New emotions join one ride at a time: happy and sad first, angry from ride 4, sleepy from ride 5, scared from ride 6. The brief had only angry, from ride 6. Posture always says the same as the face.
+- The next guest is already standing in the lobby as the lift arrives, hidden by the plate in the middle of the gate, and sets off as the gate opens. The brief had them appear 300 to 800 ms later. To keep the light in view for long enough first, rides between floors last 900 to 1,500 ms.
+- After a Let in, the next guest waits 780 ms while the earlier passenger gets off.
+- The first shift opens with a short story and one untimed try at each rule. It can be skipped, and watched again from the title. Nothing in it is scored or saved.
+- A mistake is shown for what it was. Let the wrong guest in and the gate shuts, the camera tilts in close while the lights dip twice, the view shakes, and the two square up in a red glare with sparks, by day as well as by night. With "Reduce flicker and motion" on, the camera and lights hold still. Miss the time and the gate squeezes the guest like a cartoon, with a line saying why. Shut out the right guest and there is a short shake. These run 0.8 to 3 seconds instead of the 400 ms in the brief. There are never more than two soft dips.
 - On phones in portrait, the camera is further back with a narrower view than the tested position. That makes the guest's face about 80 px tall.
-- Large, sharp screens are drawn slightly softer than their full resolution, because bloom and reflections would otherwise be too slow. Slow devices lose bloom first, then floor reflections.
-- The doors are an open brass gate, so the old lobby, the shaft wall and the next lobby can be seen going past. In calm mode the view fades to dark and back instead.
-- The lift floor is polished marble with brass strips, not the checkered tiles in the lift model.
-- The interface follows the hotel (brass, enamel, Limelight lettering) instead of the plain black and white in the brief. Lives are hotel key tags, and the score sits in a floor-counter plate at the top centre.
-- `Lift_shaft.glb` and `Mutant_slightly_sad.glb` are not used. The second one stays behind `GUESTS.useSlightlySad`. To switch it on, also remove it from `SKIP` in `scripts/compress-models.mjs` and compress the models again.
+- Large, sharp screens are drawn slightly softer than their full resolution, because bloom and reflections would otherwise be too slow. Slow devices lose bloom, bounced light and haze first, then floor reflections and dust. The main menu is drawn sharper than a ride, and steps down by itself on slow devices.
+- "Ray tracing" here means rays traced in ordinary shaders: soft shadows and reflections of people in the lift's walls and floor, light bounced between nearby things, and sunbeams. Full ray tracing would be too slow for phones.
+- The doors are an open brass gate with a slipped crown, a bent bar and a brass sunburst that hides the next guest until it opens. Through the bars the old lobby, the shaft wall and the next lobby can be seen going past. In calm mode the view fades to dark and back instead.
+- The lift floor is midnight marble with inlaid brass fans, an ivory star and a few chips, not the checkered tiles in the lift model.
+- The interface follows the hotel (old brass and enamel, a little crooked and chipped, with Galindo and Caesar Dressing lettering) instead of the plain black and white in the brief. Lives are hotel key tags, and the score sits in a floor-counter plate at the top centre.
+- The characters and the hotel are rebuilt from the Blender file by `scripts/build-models.py`, with joined sleeves, rounded hands, new sleepy and scared faces, and a tidied but crooked roof sign. Run it on a copy of the file: `Blender -b copy.blend -P scripts/build-models.py -- <rebuilt>`. `Lift_shaft.glb` and `Mutant_slightly_sad.glb` are not used.
 
 ## Recorded data
 
 Each answered turn is saved in the browser's IndexedDB on the player's own device. Export it as CSV, or delete it, from the Results page.
 
-- Reaction time runs from the frame in which the guest is first drawn to the input event's own timestamp. The screen shows that frame slightly later, usually by one or two refreshes, so compare times within a device and not between devices.
-- `cueTime` runs from the doors starting to open until the guest appears. It is longer after a Let in.
+- Reaction time runs from the frame in which the guest sets off, which is when buttons go live, to the input event's own timestamp. That is as the gate starts to open, or once the earlier passenger is out of the way. The screen shows that frame slightly later, usually by one or two refreshes, so compare times within a device and not between devices.
+- `cueTime` runs from the middle of the light change to that same frame. `previewTime` is how long the gate had been opening before it: 0 unless someone gets off first. Both are longer after a Let in, so compare turns with a similar `previewTime`.
 - `worstFrame` is the longest gap between frames during the turn. Consider leaving out turns where it is high.
 - The figures leave out the first turn of a ride, turns after a mistake or pause, and times under 200 ms.
 - Switch cost uses mixed rides only. Each direction is compared with repeat turns in the light it switches to.

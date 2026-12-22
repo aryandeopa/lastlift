@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLORS } from '../src/config';
+import { COLORS, rideConfig } from '../src/config';
 import { seeded } from '../src/game/random';
 import { correctAnswer } from '../src/game/rules';
 import { makeRide, redeal, Turn } from '../src/game/schedule';
@@ -57,15 +57,16 @@ describe.each([1, 2, 3, 4, 5, 6, 9])(`ride %i, ${RIDES} generated rides`, (ride)
   });
 
   it('mixes men and women evenly within each mood', () => {
-    for (const mood of ride >= 6 ? ['happy', 'sad', 'angry'] : ['happy', 'sad']) {
+    for (const mood of rideConfig(ride).moods) {
       const humans = turns.filter((t) => t.guest.kind === 'human' && t.guest.mood === mood);
       expect(share(humans, (t) => t.guest.model.includes('_man_'))).toBeCloseTo(0.5, 1);
     }
   });
 
-  it('uses angry faces only from ride 6, and never the subtle sad one', () => {
-    expect(turns.some((t) => t.guest.mood === 'angry')).toBe(ride >= 6);
-    expect(turns.some((t) => t.guest.model === 'Mutant_slightly_sad')).toBe(false);
+  it('brings in one new emotion each ride from ride 4, and shows every one it has', () => {
+    const want = ['happy', 'sad', 'angry', 'sleepy', 'scared'].slice(0, Math.min(5, Math.max(2, ride - 1)));
+    expect([...new Set(turns.map((t) => t.guest.mood))].sort()).toEqual([...want].sort());
+    for (const mood of want) expect(share(turns, (t) => t.guest.mood === mood)).toBeCloseTo(1 / want.length, 1);
   });
 
   it('gives hoodie colours that say nothing about mood', () => {

@@ -52,6 +52,12 @@ export function lesson(line: string | null) {
   node.hidden = !line;
 }
 
+export function warn(line: string | null) {
+  const node = el('warning');
+  node.textContent = line ?? '';
+  node.hidden = !line;
+}
+
 export function drawWon(shift: Shift) {
   const { stars } = shift.ride;
   el('stars').innerHTML = marks(STAR, stars, 3);

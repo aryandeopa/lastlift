@@ -1,14 +1,18 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomToneMapping, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, WebGLRenderer,
+  Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import { CAMERA, COLORS, FINISH, Light, PLACE, QUALITY, TRAVEL, Vec3 } from '../config';
+import { CAMERA, COLORS, FINISH, Light, PLACE, QUALITY, ROW, TRAVEL, Vec3 } from '../config';
 import type { Answer } from '../game/rules';
 import { Finish, lacquer, Mirror } from './finish';
 import { LightRig } from './lights';
-import { CHARACTER_MODELS, eachMesh, ModelName, Models, retire, spawn } from './load';
+import { eachMesh, EVERYONE, ModelName, Models, retire, spawn } from './load';
 import { installToneMapping } from './tonemap';
+import { Dust } from './air';
+import { clench, Row } from './row';
+import { Bodies, lampLight } from './trace';
 import { marble, openGate, Shaft } from './travel';
+import { liftWear, lobbyWear } from './wear';
 
 /**
  * Puts a node inside an empty parent, so it can be moved without touching its
@@ -25,9 +29,12 @@ function movable(root: Object3D, name: string): Object3D {
 
 const SHADOW_CASTERS = ['G_D9A15B', 'G_5D6CA6', 'G_6E3C20', 'G_3A3158', 'G_D9A441', 'G_A3202C', 'G_4B2A66'];
 
+/** The floor seen through the gate during a ride. */
+export interface InView { old: boolean; up: number }
+
 export class Stage {
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera();
+  readonly camera = new PerspectiveCamera(50, 1, 0.3, 80);
   readonly renderer: WebGLRenderer;
   /** Changes with the screen, so faces stay readable on small ones. */
   guestStartZ = PLACE.guestStart[2];
@@ -39,9 +46,13 @@ export class Stage {
   private ray = new Raycaster();
   readonly finish: Finish;
   private mirror: Mirror;
+  private bodies = new Bodies();
+  private bodyLight = { value: lampLight(0) };
   private lobbyPolish = { value: 1 };
   private liftPolish = { value: 1 };
   private quality = 0;
+  private menu = false;
+  private menuStep = 0;
   private gaps: number[] = [];
   private lastFrame = 0;
   private odd = false;
@@ -49,6 +60,13 @@ export class Stage {
   private roll = 0;
   private shaft: Shaft;
   private rig: LightRig;
+  private dust = new Dust();
+  private risen = 0;
+  private row = new Row();
+  /** How far the camera has moved in on a row, 0 to 1. */
+  private close = 0;
+  /** Stops the haze and dust from drifting. */
+  calm = false;
   private doorL: Object3D;
   private doorR: Object3D;
 
@@ -75,17 +93,18 @@ export class Stage {
       });
       this.scene.add(set);
     }
-    this.scene.add(liftExtension(lift));
+    this.scene.add(liftExtension(lift), liftWear());
+    for (const lobby of [models.Lobby_day, models.Lobby_night]) lobby.add(lobbyWear());
     let brass: MeshStandardMaterial | undefined;
     eachMesh(lift, (mesh, material) => {
       if (material.name.startsWith('G_Tile')) mesh.visible = false;
       if (material.name.startsWith('G_D9A441')) brass = material;
       const gloss = FINISH.lacquer[material.name.slice(0, 8)];
-      if (gloss) lacquer(material, gloss);
+      if (gloss) lacquer(material, gloss, this.bodies, this.bodyLight);
     });
     if (!brass) throw new Error('Lift.glb has no brass');
-    const floor = marble(brass);
-    this.mirror.polish(floor.stone, floor.material, this.liftPolish);
+    const floor = marble();
+    this.mirror.polish(floor.stone, floor.material, this.liftPolish, this.bodies);
     this.scene.add(floor.group);
     this.shaft = new Shaft(brass);
     this.scene.add(this.shaft.group);
@@ -94,6 +113,7 @@ export class Stage {
     openGate(this.doorL, -1);
     openGate(this.doorR, 1);
     this.rig = new LightRig(r, this.scene);
+    this.scene.add(this.dust.points, this.row.group);
 
     this.buttons = { letIn: movable(lift, 'Button_LetIn'), shut: movable(lift, 'Button_Shut') };
 
@@ -105,8 +125,9 @@ export class Stage {
 
   /** Draws every model once, so nothing compiles or uploads during a turn. */
   warmUp() {
-    const cast = CHARACTER_MODELS.map((name) => this.addCharacter(name, COLORS.hoodies[0]));
-    for (const c of cast) c.position.set(0, 0, 1);
+    const cast = EVERYONE.map((name) => this.addCharacter(name, COLORS.hoodies[0]));
+    for (const c of cast) { c.position.set(0, 0, 1); clench(c)(1); }
+    this.row.set(1, 1);
     this.models.Lobby_day.visible = this.models.Lobby_night.visible = true;
     this.shaft.rest();
     this.setDoors(1);
@@ -124,6 +145,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     this.setDoors(1);
     this.render(performance.now());
     for (const c of cast) this.removeCharacter(c);
+    this.row.set(0, 0);
     this.setDoors(0);
     this.arrive('day');
     this.setLight('day');
@@ -139,6 +161,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     Lobby_day.visible = light === 'day';
     Lobby_night.visible = light === 'night';
     (light === 'day' ? Lobby_day : Lobby_night).position.y = up;
+    this.risen = up;
     // The mirror is level with the lift, so a passing floor must not use it.
     this.lobbyPolish.value = up === 0 ? this.liftPolish.value : 0;
   }
@@ -149,20 +172,21 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     this.lobby(light, 0);
   }
 
-  /** On the way down from one floor to the next. `done` runs from 0 to 1. Returns how far the old floor has risen, or null once it is gone. */
-  descend(done: number, from: Light, to: Light): number | null {
+  /** On the way down from one floor to the next. `done` runs from 0 to 1. Says which floor is in view, and how far above the lift it is. */
+  descend(done: number, from: Light, to: Light): InView {
     const fallen = done * TRAVEL.floorHeight;
     const left = fallen < TRAVEL.swapAt;
-    this.lobby(left ? from : to, left ? fallen : fallen - TRAVEL.floorHeight);
+    const up = left ? fallen : fallen - TRAVEL.floorHeight;
+    this.lobby(left ? from : to, up);
     this.shaft.pass(fallen, left ? from : to);
-    return left ? fallen : null;
+    return { old: left, up };
   }
 
   /** The same journey for calm mode: the view dims, changes, and comes back. */
-  fadeAcross(done: number, from: Light, to: Light): number | null {
+  fadeAcross(done: number, from: Light, to: Light): InView {
     this.lobby(done < 0.5 ? from : to, 0);
     this.shaft.cover(Math.max(0, Math.min(1, (0.5 - Math.abs(done - 0.5)) * 3)));
-    return done < 0.5 ? 0 : null;
+    return { old: done < 0.5, up: 0 };
   }
 
   /** Moves the view a little with the lift. */
@@ -174,6 +198,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
   /** 0 is day, 1 is night. Lights only: the lobbies change in `descend`. */
   blendLight(t: number) {
     this.lightAt = t;
+    this.bodyLight.value.copy(lampLight(t));
     this.rig.blend(t, this.dim, this.red);
   }
 
@@ -191,7 +216,9 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
   get light() { return this.lightAt; }
 
   /** 0 is closed, 1 is fully open. */
+  doors = 0;
   setDoors(open: number) {
+    this.doors = open;
     this.doorL.position.x = -PLACE.doorOpenX * open;
     this.doorR.position.x = PLACE.doorOpenX * open;
   }
@@ -204,16 +231,30 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     this.shaking = metres;
   }
 
+  /** The red glare and sparks of a row, and the tilted close-up. `close` stays 0 in calm mode. */
+  setRow(much: number, seconds = 0, close = 0) {
+    this.row.set(much, seconds);
+    this.close = close;
+  }
+
+  /** Where two people stand to have a row: the left one, then the right one. */
+  get rowSpots(): [Vec3, Vec3] {
+    const { x, portraitX, z } = PLACE.fight, far = this.isPortrait() ? portraitX : x;
+    return [[-far, 0, z], [far, 0, z]];
+  }
+
   addCharacter(name: ModelName, hoodie: string): Group {
     const c = spawn(this.models, name, hoodie);
     c.scale.setScalar(PLACE.characterScale);
     c.add(contactShadow());
     this.scene.add(c);
+    this.bodies.add(c);
     return c;
   }
 
   removeCharacter(c: Group) {
     this.scene.remove(c);
+    this.bodies.remove(c);
     retire(c);
   }
 
@@ -245,6 +286,9 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     if (list[list.length >> 1] <= QUALITY.slowFrame) return;
     this.quality++;
     this.finish.setBloom(false);
+    this.finish.setBounce(false);
+    this.dust.points.visible = this.quality < 2;
+    this.bodies.uniforms.traceOn.value = this.quality < 2 ? 1 : 0;
     this.mirror.setOn(QUALITY.mirror[this.quality] > 0);
     if (!QUALITY.mirror[this.quality]) this.lobbyPolish.value = this.liftPolish.value = 0;
     this.resize();
@@ -258,16 +302,50 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     // On the lightest setting shadows are redrawn every other frame.
     this.odd = !this.odd;
     if (this.quality < 2 || this.odd) this.renderer.shadowMap.needsUpdate = true;
-    const { x, y } = this.camera.position;
-    const turn = this.camera.rotation.z;
+    const cam = this.camera, { x, y, z } = cam.position, facing = cam.quaternion.clone();
+    if (this.close) {
+      const { look, halfWidth, halfHeight, tilt } = ROW.shot, half = Math.tan((cam.fov * Math.PI) / 360), t = this.close;
+      const far = Math.max(halfHeight / half, halfWidth / (half * cam.aspect));
+      cam.position.lerp(CLOSE.set(look[0], look[1] + 0.08, look[2] + far), t);
+      cam.lookAt(...look);
+      cam.quaternion.slerpQuaternions(facing, cam.quaternion.clone(), t);
+      cam.rotateZ(tilt * t);
+    }
     this.camera.position.x += this.shaking;
     this.camera.position.y += this.bob;
     this.camera.rotation.z += this.roll;
+    this.bodies.update();
     this.mirror.render(this.scene, this.camera);
+    this.finish.bounce.sun = this.rig.sun;
+    const { day, night } = FINISH.beams;
+    this.finish.bounce.haze = (day + (night - day) * this.lightAt) * (1 - this.red * 0.7);
+    this.finish.bounce.lamp.copy(this.bodyLight.value).multiplyScalar((1 - this.dim) / FINISH.trace.gleam);
+    const seconds = this.calm ? 40 : now / 1000;
+    this.finish.bounce.air.set(this.lightAt, seconds);
+    this.dust.update(this.renderer, seconds, this.lightAt, this.risen);
     this.finish.render(this.scene, this.camera);
-    this.camera.position.x = x;
-    this.camera.position.y = y;
-    this.camera.rotation.z = turn;
+    cam.position.set(x, y, z);
+    cam.quaternion.copy(facing);
+  }
+
+  /** The main menu is drawn sharper than a ride. */
+  setMenu(on: boolean) {
+    if (on === this.menu) return;
+    this.menu = on;
+    this.gaps.length = 0;
+    this.resize();
+  }
+
+  /** Called for every frame of the menu. Steps down to a softer picture if this device is too slow for it. */
+  menuFrame(now: number) {
+    const gap = now - this.lastFrame;
+    this.lastFrame = now;
+    if (gap < 250) this.gaps.push(gap);
+    if (this.gaps.length < QUALITY.framesToJudge) return;
+    const list = this.gaps.splice(0).sort((a, b) => a - b);
+    if (list[list.length >> 1] <= QUALITY.slowFrame || this.menuStep >= QUALITY.menuPixels.length - 1) return;
+    this.menuStep++;
+    this.resize();
   }
 
   private isPortrait() {
@@ -296,7 +374,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     const reach = (PLACE.headHeight * h) / (2 * half * PLACE.minFacePx);
     const z = shot.pos[2] - reach - PLACE.faceForward;
     this.guestStartZ = Math.min(PLACE.nearestStartZ, Math.max(PLACE.guestStart[2], z));
-    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(QUALITY.pixels[this.quality] / (w * h)));
+    const ratio = Math.min(devicePixelRatio, this.menu ? 3 : 2, Math.sqrt((this.menu ? QUALITY.menuPixels[this.menuStep] : QUALITY.pixels[this.quality]) / (w * h)));
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.finish.setSize(w, h, ratio);
@@ -305,6 +383,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
   }
 }
 
+const CLOSE = new Vector3();
 let blob: MeshBasicMaterial | undefined;
 /** A soft dark patch under the feet, so nobody seems to float. */
 function contactShadow() {
@@ -347,7 +426,8 @@ function liftExtension(lift: Object3D): Group {
     g.setAttribute('position', new BufferAttribute(new Float32Array(v), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
     const mesh = new Mesh(g, material);
-    mesh.receiveShadow = true;
+    // The roof keeps sunbeams out of the air behind the lift.
+    mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   };
   const wood = get('G_5A2C17_r32_m0'), dark = get('G_3E1D10_r35_m0');

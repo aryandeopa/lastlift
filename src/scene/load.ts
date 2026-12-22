@@ -1,26 +1,26 @@
-import { Color, Group, Mesh, MeshStandardMaterial, Object3D } from 'three';
+import { Color, Group, Mesh, MeshStandardMaterial, Object3D, SkinnedMesh } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { COLORS, GUESTS } from '../config';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { COLORS, FINISH } from '../config';
+import type { Mood } from '../game/rules';
 import type { CharacterModel } from '../game/schedule';
 
-const EVERYDAY = [
-  'Human_man_happy', 'Human_man_sad', 'Human_man_angry',
-  'Human_woman_happy', 'Human_woman_sad', 'Human_woman_angry',
-  'Mutant_happy', 'Mutant_sad', 'Mutant_angry',
-] as const satisfies readonly CharacterModel[];
-export const CHARACTER_MODELS: readonly CharacterModel[] = GUESTS.useSlightlySad ? [...EVERYDAY, 'Mutant_slightly_sad'] : EVERYDAY;
-export const MODEL_NAMES = ['Hotel', 'Lift', 'Lobby_day', 'Lobby_night', 'Operator_happy', ...CHARACTER_MODELS] as const;
-export type ModelName = (typeof MODEL_NAMES)[number];
-export type Models = Record<ModelName, Group>;
+const PEOPLE = ['Human_man', 'Human_woman', 'Mutant', 'Operator'] as const;
+export const FILES = ['Hotel', 'Lift', 'Lobby_day', 'Lobby_night', ...PEOPLE] as const;
+const MOODS: readonly Mood[] = ['happy', 'sad', 'angry', 'sleepy', 'scared'];
+export const EVERYONE = (['Human_man', 'Human_woman', 'Mutant'] as const).flatMap((body) => MOODS.map((mood): CharacterModel => `${body}_${mood}`));
+/** A body and the face it wears. */
+export type ModelName = CharacterModel | 'Operator_happy';
+export type Models = Record<(typeof FILES)[number], Group>;
 
 export async function loadModels(onProgress: (fraction: number) => void): Promise<Models> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let done = 0;
   const entries = await Promise.all(
-    MODEL_NAMES.map(async (name) => {
+    FILES.map(async (name) => {
       const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`);
-      onProgress(++done / MODEL_NAMES.length);
+      onProgress(++done / FILES.length);
       return [name, gltf.scene] as const;
     }),
   );
@@ -54,12 +54,17 @@ function fixShutButton(lift: Object3D) {
 
 /** A fresh character. Mutants get their own hoodie colour, unrelated to mood. */
 export function spawn(models: Models, name: ModelName, hoodie: string): Group {
-  const root = models[name].clone(true);
+  const cut = name.lastIndexOf('_'), body = name.slice(0, cut) as (typeof PEOPLE)[number], mood = name.slice(cut + 1);
+  const root = clone(models[body]) as Group;
+  for (const face of root.children.filter((c) => c.name.startsWith('Face_') && c.name !== `Face_${mood}`)) root.remove(face);
   const trim = new Color(hoodie).multiplyScalar(0.8);
   const cloned = new Map<MeshStandardMaterial, MeshStandardMaterial>();
   eachMesh(root, (mesh, material) => {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    // Arms and legs move outside the box measured for the standing pose.
+    mesh.frustumCulled = false;
+    if (material.name.endsWith('_r45_m0')) material.roughness = FINISH.skin;
     if (!material.name.startsWith('G_Hoodie')) return;
     let own = cloned.get(material);
     if (!own) {
@@ -73,9 +78,10 @@ export function spawn(models: Models, name: ModelName, hoodie: string): Group {
   return root;
 }
 
-/** Frees the materials that were made for this one character. */
+/** Frees the materials and skeleton that were made for this one character. */
 export function retire(root: Object3D) {
-  eachMesh(root, (_, material) => {
+  eachMesh(root, (mesh, material) => {
     if (material.name.startsWith('G_Hoodie')) material.dispose();
+    (mesh as SkinnedMesh).skeleton?.dispose();
   });
 }

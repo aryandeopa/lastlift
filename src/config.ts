@@ -1,4 +1,5 @@
 /** Every tunable number. Positions are three.js coordinates: Y up, metres. */
+import type { Mood } from './game/rules';
 import type { CharacterModel } from './game/schedule';
 
 export type Light = 'day' | 'night';
@@ -20,6 +21,8 @@ export const TITLE = {
   camera: { pos: [6.5, 8.2, 27] as Vec3, look: [-0.5, 6.1, 0] as Vec3, fov: 41 },
   /** Half the width that must stay in view, as a fraction of distance. Keeps the whole sign on a phone. */
   halfWidth: 0.27,
+  /** Where the camera drifts to as the story begins. */
+  close: { pos: [3.4, 7.6, 13.5] as Vec3, look: [0, 7.3, 0] as Vec3 },
   /** Who is at home: model, x, y, z, turn and hoodie. From the staged cover scene. */
   guests: [
     ['Human_man_happy', -2.05, 0.08, 0.35, 0.25], ['Human_man_happy', 2.05, 6.98, 0.35, -0.25], ['Human_man_sad', 2.05, 4.68, 0.35, -0.25],
@@ -28,6 +31,8 @@ export const TITLE = {
     ['Mutant_sad', 2.05, 2.38, 0.35, -0.25, '#D9791E'], ['Mutant_sad', -2.05, 9.28, 0.35, 0.25, '#6A45B5'],
     ['Human_woman_sad', -0.42, 7.08, 0.1, 0.25], ['Operator_happy', 0.38, 7.08, 0.2, -0.15],
   ] as [CharacterModel | 'Operator_happy', number, number, number, number, string?][],
+  /** Evening haze between the camera and the skyline. */
+  haze: { colour: '#f6ab5c', near: 26, far: 150 },
   /** From the horizon up. */
   sky: ['#FFE3A6', '#FFC463', '#F08A3C', '#D9622E'],
 };
@@ -51,7 +56,10 @@ export const PLACE = {
   leaveTo: [-2.3, 0, -1.6] as Vec3,
   cheerFront: [[-0.5, 0, -0.6], [0.62, 0, -0.6]] as Vec3[],
   cheerBack: [[0.06, 0, -1.5], [-1.05, 0, -1.9], [1.2, 0, -1.9]] as Vec3[],
-  fight: { left: [-0.62, 0, 1.05] as Vec3, right: [0.62, 0, 1.05] as Vec3, turn: 0.95 },
+  /** Squaring up: how far each stands from the middle, how near the camera, and how far they turn to each other. */
+  fight: { x: 0.6, portraitX: 0.52, z: 1.05, turn: 0.74 },
+  /** Caught in the gate: where, how thin, and how far apart the leaves are held. */
+  caught: { pos: [0, 0, -0.02] as Vec3, thin: 0.3, gap: 0.12, out: [0.1, 0, -0.95] as Vec3 },
   buttonTravel: 0.035,
   characterScale: 1.04,
   doorOpenX: 1.0,
@@ -60,17 +68,21 @@ export const PLACE = {
 /** Milliseconds, unless noted. */
 export const TIMING = {
   doorsOpen: 400,
-  /** Extra time with the doors open while the earlier passenger gets off. */
-  handover: 550,
-  leaveWalk: 850,
-  cue: [300, 800] as const,
+  /** From the gate opening until the next guest sets off, when someone has to get off first. */
+  handover: 780,
+  leaveWalk: 740,
   result: 400,
   stepIn: 550,
   doorsClose: 260,
-  ride: [700, 1200] as const,
+  /** The light turns halfway, so this also sets how long it is in view before anyone can be answered. */
+  ride: [900, 1500] as const,
   lightFade: 600,
   /** Long enough for two soft dips of the lights. */
   mistake: 800,
+  /** The wrong guest let in: how long they glare at each other once the gate has shut. */
+  row: 2100,
+  /** No answer in time: into the gate, squeezed, popped out, gate shut. */
+  squish: { into: 170, shutBy: 430, popAt: 1250, outBy: 1650, lasts: 2300 },
   mistakeFade: 350,
   /** A moment with the doors shut before a ride's first floor. */
   settle: 500,
@@ -82,14 +94,47 @@ export const TIMING = {
 };
 
 export const MOTION = {
-  stepsPerSecond: 2.3,
-  bob: 0.045,
-  sway: 0.05,
   shake: 0.035,
   /** Two dips over TIMING.mistake is 2.5 a second. The safety limit is 3. */
   dips: 2,
   dipDepth: 0.5,
   titleDrift: { sway: 1.1, rise: 0.35, seconds: 24 },
+};
+
+/** Two guests turning on each other: a tilted close-up, a red glare and sparks. */
+export const ROW = {
+  /** Where the camera looks, half of what it must fit in, and its tilt in radians. */
+  shot: { look: [0, 1.36, 1.05] as Vec3, halfWidth: 1.02, halfHeight: 0.84, tilt: 0.12, ms: 300 },
+  shake: 0.045,
+  red: 1,
+  glareZ: 0.02,
+  fist: 1.12,
+  sparks: { at: [0, 1.36, 1.2] as Vec3, count: 46, reach: 0.85, life: 0.7, long: 0.034, thick: 0.0075 },
+};
+
+/** How the characters' skeletons move. Lengths in metres, angles in radians. */
+export const BODY = {
+  /** Step length at a crawl, how much longer it gets per metre a second, and the longest. Feet never slide. */
+  step: { from: 0.15, perSpeed: 0.27, most: 0.8 },
+  /** How far a planted foot trails before it has to lift. */
+  reach: 0.25,
+  lift: 0.05,
+  /** How much wider than the model the feet stand. */
+  stance: 0.012,
+  /** How far out the arms were modelled, and how far they stand off the body at rest. */
+  spread: Math.PI / 4,
+  clear: 0.36,
+  startStop: 170,
+  blinkEvery: 3.4,
+  hop: 0.13,
+  /** Posture says the same as the face, and never says which kind someone is. */
+  manner: {
+    happy: { lean: -0.03, nod: -0.02, tilt: 0.05, swing: 1.25, stamp: 1.25, crouch: 0, arm: 0, elbowsOut: 0.1, bend: 0.3, shiver: 0 },
+    sad: { lean: 0.07, nod: 0.05, tilt: 0.02, swing: 0.55, stamp: 0.7, crouch: 0.004, arm: -0.05, elbowsOut: 0.02, bend: 0.1, shiver: 0 },
+    sleepy: { lean: 0.1, nod: 0.1, tilt: 0.09, swing: 0.4, stamp: 0.55, crouch: 0.012, arm: -0.08, elbowsOut: 0, bend: 0.06, shiver: 0 },
+    scared: { lean: -0.05, nod: 0.01, tilt: 0.015, swing: 0.5, stamp: 0.8, crouch: 0.022, arm: -0.35, elbowsOut: -0.02, bend: 1.5, shiver: 0.03 },
+    angry: { lean: 0.09, nod: 0.02, tilt: 0.01, swing: 0.9, stamp: 1.5, crouch: 0.008, arm: 0.12, elbowsOut: 0.14, bend: 0.85, shiver: 0 },
+  },
 };
 
 /** What you see and feel while the lift goes down a floor. Metres. */
@@ -101,17 +146,36 @@ export const TRAVEL = {
   /** How far down the wall fills the gate, so the lobbies can change places unseen. */
   swapAt: 2.64,
   wallZ: -0.2,
-  gate: { width: 1, height: 2.63, stile: 0.08, sill: 0.86, head: 2.48, thick: 0.06, z: -0.02 },
+  gate: { width: 1, height: 2.63, stile: 0.05, sill: 0.62, z: -0.02, ring: { y: 1.5, r: 0.56 }, bar: { count: 6, r: 0.0085 }, enamel: '#5c0d14' },
   lamp: { day: '#FFC46B', night: '#8FA8FF' },
   /** The camera floats up as the lift drops away, then sinks as it lands. */
   lift: 0.05,
   land: 0.06,
   landTime: 420,
   rattle: 0.004,
-  /** How much people stretch and squash with it. */
-  stretch: 0.03,
-floor: { half: 1.85, near: 0, far: 9, border: 0.05, slab: 0.74, stone: '#10211d', vein: '#6f9c86', other: '#3a0f12', otherVein: '#a8604f' },
+  /** How far knees give as it slows down. */
+  brace: 0.035,
+  floor: { half: 1.85, near: 0, far: 9, length: 5.2, star: { at: [0.1, 1.55], r: 0.86 }, night: '#0d1a33', vein: '#7d93c4', ivory: '#eadfc6', wine: '#5a0f1a', gold: '#d9a441', px: 400,
+    /** Chips as x, z, size and turn. Cracks as lists of points. */
+    chip: '#070c18', under: '#8d8577',
+    chips: [[0.98, 1.98, 0.13, 0.4], [-1.05, 2.75, 0.17, 1.3], [0.62, 3.5, 0.11, 2.2], [1.5, 0.75, 0.09, 0.9]] as [number, number, number, number][],
+    cracks: [[[-1.05, 2.75], [-0.78, 2.6], [-0.7, 2.74], [-0.42, 2.52], [-0.34, 2.6]], [[1.85, 2.9], [1.5, 2.82], [1.42, 2.98], [1.1, 2.86]]] as [number, number][][] },
 };
+
+/** The opening tale and its guided tries. Milliseconds. */
+export const STORY = {
+  read: { start: 1300, perWord: 270 },
+  pushIn: 9000,
+  walk: 2200,
+  /** Time to look at the guest before the question. */
+  look: 900,
+  ride: 1300,
+  nightfall: 3600,
+  fight: 1900,
+};
+
+/** Said when a guest reaches the gate unanswered. */
+export const TOO_SLOW = 'Too slow! Choose before they reach the gate.';
 
 /** One short line, shown on the first floors of the first two rides. */
 export const LESSONS: Partial<Record<number, string>> = {
@@ -129,8 +193,6 @@ export const IDLE_TURNS = 3;
 export const GUESTS = {
   maxSameAnswer: 4,
   maxTurnsWithoutSwitch: 5,
-  /** Keep off: there is no subtle human face, so this one would give away the kind. */
-  useSlightlySad: false,
 };
 
 export interface RideConfig {
@@ -138,16 +200,17 @@ export interface RideConfig {
   floors: readonly [number, number];
   switchChance: number;
   walkTime: number;
-  angry: boolean;
+  /** Faces in this ride. New ones join as the rides go on. */
+  moods: readonly Mood[];
 }
 
 export const RIDES: RideConfig[] = [
-  { light: 'day', floors: [6, 6], switchChance: 0, walkTime: 3000, angry: false },
-  { light: 'night', floors: [6, 6], switchChance: 0, walkTime: 3000, angry: false },
-  { light: 'mixed', floors: [12, 18], switchChance: 0.25, walkTime: 2000, angry: false },
-  { light: 'mixed', floors: [12, 18], switchChance: 0.5, walkTime: 1900, angry: false },
-  { light: 'mixed', floors: [12, 18], switchChance: 0.5, walkTime: 1750, angry: false },
-  { light: 'mixed', floors: [12, 18], switchChance: 0.5, walkTime: 1750, angry: true },
+  { light: 'day', floors: [6, 6], switchChance: 0, walkTime: 3000, moods: ['happy', 'sad'] },
+  { light: 'night', floors: [6, 6], switchChance: 0, walkTime: 3000, moods: ['happy', 'sad'] },
+  { light: 'mixed', floors: [12, 18], switchChance: 0.25, walkTime: 2000, moods: ['happy', 'sad'] },
+  { light: 'mixed', floors: [12, 18], switchChance: 0.5, walkTime: 1900, moods: ['happy', 'sad', 'angry'] },
+  { light: 'mixed', floors: [12, 18], switchChance: 0.5, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'sleepy'] },
+  { light: 'mixed', floors: [12, 18], switchChance: 0.5, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'sleepy', 'scared'] },
 ];
 /** Walk time in milliseconds. The minimum still needs testing with real players. */
 export const WALK = {
@@ -200,7 +263,7 @@ export const LIGHTS = {
     sconce: { color: [1, 0.434, 0.117], intensity: 0.56 },
     front: { color: [1, 0.72, 0.42], intensity: 10 },
     ceiling: { color: [1, 0.651, 0.323], intensity: 12.7 },
-    guestFace: { color: [1, 0.8, 0.56], intensity: 11 },
+    guestFace: { color: [1, 0.8, 0.56], intensity: 15 },
     env: { room: [0.13, 0.06, 0.018], floor: [0.07, 0.02, 0.006], window: [2.2, 1.05, 0.28], lamp: [4, 2.6, 1.3], intensity: 1 },
   },
   night: {
@@ -211,17 +274,19 @@ export const LIGHTS = {
     sconce: { color: [1, 0.434, 0.117], intensity: 1.1 },
     front: { color: [0.55, 0.6, 1], intensity: 9 },
     ceiling: { color: [1, 0.584, 0.254], intensity: 11 },
-    guestFace: { color: [0.65, 0.75, 1], intensity: 5 },
+    guestFace: { color: [0.65, 0.75, 1], intensity: 9 },
     env: { room: [0.045, 0.032, 0.06], floor: [0.03, 0.018, 0.035], window: [0.25, 0.42, 1.3], lamp: [4, 2.6, 1.3], intensity: 1 },
   },
 } as const;
 
-/** Lighter settings for slow devices, best first. Bloom goes on the second step, floor reflections on the last. */
+/** Lighter settings for slow devices, best first. Bloom and bounced light go on the second step, floor reflections and traced rays on the last. */
 export const QUALITY = {
   /** Size of the floor's reflection next to the screen. */
   mirror: [0.5, 0.35, 0],
   /** Most pixels drawn at once. Bigger screens are drawn slightly softer rather than slower. */
   pixels: [1.7e6, 1.2e6, 0.8e6],
+  /** The same for the main menu, where nothing is timed and little moves. */
+  menuPixels: [3.0e6, 2.4e6, 1.4e6, 0.9e6],
   /** A median frame slower than this, in milliseconds, moves down one step. */
   slowFrame: 24,
   framesToJudge: 60,
@@ -231,13 +296,36 @@ export const RENDER = {
   shadowMap: 2048,
 };
 
+/** Haze by day, low mist by night, and the dust in it. Colours are linear RGB. */
+export const AIR = {
+  /** `thick` is how much light a metre of haze gives off, `low` how much of it lies on the floor. */
+  day: { colour: [1, 0.55, 0.22], thick: 0.014, low: 0.35 },
+  night: { colour: [0.3, 0.44, 1], thick: 0.017, low: 0.85 },
+  /** Height of the mist in metres, size of its wisps, and how fast they drift. */
+  mistTop: 0.75,
+  wisp: 0.23,
+  drift: 0.018,
+  /** The cone of light under the lift's lamp. */
+  cone: 0.012,
+  dust: { count: 260, box: { x: [-2.2, 2.2], z: [-5.5, 4], tall: 2.9 }, size: [0.006, 0.02], day: [2.4, 1.35, 0.55] as const, night: [0.5, 0.75, 1.7] as const },
+};
+
 /** Bloom, polish and reflections. */
 export const FINISH = {
   samples: 4,
   /** Only light brighter than the threshold blooms: lamps, the sun and hot glints on brass. */
   bloom: { strength: 0.045, radius: 0.35, threshold: 1.8, most: 5 },
+  /**
+   * Traced light. `shapes` is how many rounded limbs the lift's walls and floor send rays to.
+   * `radius`, `rays`, `shade` and `bounce` are for light passed between nearby things on screen.
+   */
+  trace: { shapes: 18, lamp: [0, 2.9, 1.3], lampSize: 0.34, shadow: 0.72, gleam: 0.075, radius: 0.6, rays: 8, shade: 1.7, bounce: 1.3, far: 16 },
+  /** Sunbeams in the air, traced through the window frames. */
+  beams: { steps: 10, reach: 11, day: 0.0018, night: 0.004 },
+  /** Skin and coats catch the light a little more than in the export. */
+  skin: 0.36,
   /** How much a floor mirrors when looked straight down on, and when seen along its length. */
-  floor: { facing: 0.1, grazing: 0.95, falloff: 3, blur: 0.004, brightest: 1.6 },
+  floor: { facing: 0.16, grazing: 0.95, falloff: 2.6, blur: 0.0025, brightest: 1.6 },
   /** The box that wall reflections are fitted to, and where they were photographed from. */
   room: { min: [-1.85, 0, 0], max: [1.85, 3, 5], centre: [0, 1.4, 1.6] },
   /** The exported wood turns red under warm light. This keeps it brown, as in the concept. */

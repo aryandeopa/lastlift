@@ -7,11 +7,13 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FINISH } from '../config';
+import { Bodies, BouncePass, TRACE_GLSL, TRACE_LIGHT } from './trace';
 
 /** Draws a scene with light blooming off the lamps, then tone maps it. Shared by the ride and the title. */
 export class Finish {
   private composer: EffectComposer;
   private pass = new RenderPass(new Scene(), new PerspectiveCamera());
+  readonly bounce = new BouncePass();
   private bloom = new UnrealBloomPass(new Vector2(256, 256), FINISH.bloom.strength, FINISH.bloom.radius, FINISH.bloom.threshold);
 
   constructor(renderer: WebGLRenderer) {
@@ -20,9 +22,14 @@ export class Finish {
     const read = 'vec4 texel = clamp( texture2D( tDiffuse, vUv ), 0.0, 65504.0 ); // clamp to the half float range to prevent NaN, negative and infinite values from propagating';
     if (!bright.fragmentShader.includes(read)) throw new Error('three.js bloom shader moved');
     bright.fragmentShader = bright.fragmentShader.replace(read, `${read}\n texel.rgb = min( texel.rgb, vec3( ${FINISH.bloom.most.toFixed(1)} ) );`);
-    const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: FINISH.samples });
+    const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: FINISH.samples, depthTexture: BouncePass.depth() });
     this.composer = new EffectComposer(renderer, target);
+    // Only the scene itself has edges to smooth. The pass after it writes a finished picture.
+    this.composer.renderTarget1.samples = 0;
+    this.composer.renderTarget1.depthTexture = null;
+    this.composer.renderTarget1.depthBuffer = false;
     this.composer.addPass(this.pass);
+    this.composer.addPass(this.bounce);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }
@@ -35,10 +42,13 @@ export class Finish {
   }
 
   setBloom(on: boolean) { this.bloom.enabled = on; }
+  setBounce(on: boolean) { this.bounce.enabled = on; }
 
   render(scene: Scene, camera: PerspectiveCamera) {
     this.pass.scene = scene;
-    this.pass.camera = camera;
+    this.pass.camera = this.bounce.camera = camera;
+    this.composer.writeBuffer = this.composer.renderTarget1;
+    this.composer.readBuffer = this.composer.renderTarget2;
     this.composer.render();
   }
 }
@@ -59,15 +69,17 @@ export class Mirror {
   constructor(private renderer: WebGLRenderer) {}
 
   /** `strength.value` can be turned down when a floor is not level with the lift. */
-  polish(floor: Object3D, material: MeshStandardMaterial, strength: { value: number }) {
+  polish(floor: Object3D, material: MeshStandardMaterial, strength: { value: number }, bodies?: Bodies) {
     this.floors.push(floor);
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { mirrorMap: { value: this.target.texture }, mirrorMatrix: { value: this.matrix }, mirrorStrength: strength });
+      Object.assign(shader.uniforms, { mirrorMap: { value: this.target.texture }, mirrorMatrix: { value: this.matrix }, mirrorStrength: strength }, bodies?.uniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 mirrorMatrix;\nvarying vec4 vMirror;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvMirror = mirrorMatrix * modelMatrix * vec4( transformed, 1.0 );');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform sampler2D mirrorMap;\nuniform float mirrorStrength;\nvarying vec4 vMirror;')
+        .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${bodies ? TRACE_GLSL : ''}`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${bodies ? TRACE_LIGHT : ''}`)
         .replace('#include <opaque_fragment>', /* glsl */ `
           vec2 mirrorUv = vMirror.xy / vMirror.w;
           vec2 spread = vec2( ${FINISH.floor.blur.toFixed(4)} );
@@ -75,10 +87,10 @@ export class Mirror {
             + ( textureLod( mirrorMap, mirrorUv + spread, 2.0 ).rgb + textureLod( mirrorMap, mirrorUv - spread, 2.0 ).rgb
             + textureLod( mirrorMap, mirrorUv + spread * vec2( 1.0, -1.0 ), 2.0 ).rgb + textureLod( mirrorMap, mirrorUv + spread * vec2( -1.0, 1.0 ), 2.0 ).rgb ) * 0.15;
           float edge = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), ${FINISH.floor.falloff.toFixed(1)} );
-          outgoingLight += min( seen, vec3( ${FINISH.floor.brightest.toFixed(1)} ) ) * mix( ${FINISH.floor.facing.toFixed(3)}, ${FINISH.floor.grazing.toFixed(3)}, edge ) * mirrorStrength;
+          outgoingLight += min( seen, vec3( ${FINISH.floor.brightest.toFixed(1)} ) ) * mix( ${FINISH.floor.facing.toFixed(3)}, ${FINISH.floor.grazing.toFixed(3)}, edge ) * mirrorStrength * ( 1.0 - smoothstep( 0.45, 0.85, roughnessFactor ) );
           #include <opaque_fragment>`);
     };
-    material.customProgramCacheKey = () => 'polished';
+    material.customProgramCacheKey = () => (bodies ? 'polished traced' : 'polished');
     material.needsUpdate = true;
   }
 
@@ -122,7 +134,7 @@ export class Mirror {
  * infinitely far away. This bends them to the size of the lift, so the button
  * panel and doorway show up on the side walls where they should.
  */
-export function lacquer(material: MeshStandardMaterial, roughness: number) {
+export function lacquer(material: MeshStandardMaterial, roughness: number, bodies: Bodies, light: { value: Vector3 }) {
   const line = 'reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );';
   const chunk = ShaderChunk.envmap_physical_pars_fragment;
   if (!chunk.includes(line)) throw new Error('three.js reflection code moved');
@@ -132,11 +144,15 @@ export function lacquer(material: MeshStandardMaterial, roughness: number) {
   const [r, g, b] = FINISH.wood;
   material.color.setRGB(material.color.r * r, material.color.g * g, material.color.b * b);
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>', chunk.replace(line, /* glsl */ `${line}
-      vec3 here = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition;
+    Object.assign(shader.uniforms, bodies.uniforms, { bodyLight: light });
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${TRACE_LIGHT}`)
+      .replace('#include <envmap_physical_pars_fragment>', `${TRACE_GLSL}\nuniform vec3 bodyLight;\n` + chunk.replace(line, /* glsl */ `${line}
+      vec3 here = worldSpot( vViewPosition );
+      vec4 someone = bodySeen( here, reflectVec, roughness, bodyLight );
       vec3 far = max( ( ${v(max)} - here ) / reflectVec, ( ${v(min)} - here ) / reflectVec );
       reflectVec = normalize( here + reflectVec * max( 0.0, min( min( far.x, far.y ), far.z ) ) - ${v(centre)} );`)
-      .replace('return envMapColor.rgb * envMapIntensity;', `return envMapColor.rgb * envMapIntensity * ${FINISH.sheen.toFixed(1)};`));
+      .replace('return envMapColor.rgb * envMapIntensity;', `return mix( envMapColor.rgb * envMapIntensity, someone.rgb, someone.a ) * ${FINISH.sheen.toFixed(1)};`));
   };
   material.customProgramCacheKey = () => 'lacquer';
   material.needsUpdate = true;

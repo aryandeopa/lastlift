@@ -3,7 +3,7 @@ import type { TurnRecord } from './record';
 export const COLUMNS = [
   'session', 'recordedAt', 'ride', 'floor', 'light', 'switched', 'switchDirection',
   'passengerMood', 'passengerKind', 'guestMood', 'guestKind', 'guestModel', 'hoodie',
-  'correctAnswer', 'playerAnswer', 'correct', 'reactionTime', 'walkTime', 'cueTime',
+  'correctAnswer', 'playerAnswer', 'correct', 'reactionTime', 'walkTime', 'cueTime', 'previewTime',
   'passengerChanged', 'rulesAgree', 'afterMistake', 'afterPause', 'worstFrame', 'input', 'screenWidth', 'screenHeight',
 ] as const satisfies readonly (keyof TurnRecord)[];
 

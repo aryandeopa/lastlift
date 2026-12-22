@@ -5,6 +5,8 @@ import {
 import { FINISH, Light, LIGHTS, RENDER } from '../config';
 
 type RGB = readonly [number, number, number];
+/** Slightly pink, so it sits in a red room. */
+const PLAIN = new Color().setRGB(1, 0.72, 0.66);
 const RED = new Color().setRGB(1, 0.05, 0.03);
 interface Lamp { readonly color: RGB; readonly intensity: number }
 const linear = (c: RGB) => new Color().setRGB(c[0], c[1], c[2]);
@@ -12,7 +14,7 @@ const linear = (c: RGB) => new Color().setRGB(c[0], c[1], c[2]);
 /** One rig for both palettes: changing the light only changes numbers, never recompiles shaders. */
 export class LightRig {
   readonly group = new Group();
-  private sun = new DirectionalLight();
+  readonly sun = new DirectionalLight();
   private window = new SpotLight(0xffffff, 1, 14, 1.2, 1, 2);
   private lobby = new SpotLight(0xffffff, 1, 9, 1.35, 1, 2);
   private sconces = [-2.6, 2.6].map((x) => {
@@ -32,7 +34,7 @@ export class LightRig {
     Object.assign(this.sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.1, far: 18 });
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
-    this.sun.shadow.radius = 5;
+    this.sun.shadow.radius = 1.5;
 
     this.window.position.set(0, 2.0, -8.7);
     this.window.target.position.set(0, 0.3, 0);
@@ -69,7 +71,13 @@ export class LightRig {
     this.sun.position.fromArray(day.sun.dir).lerp(new Vector3().fromArray(night.sun.dir), t).multiplyScalar(-11.5);
     this.scene.environment = this.env[t < 0.5 ? 'day' : 'night'];
     this.scene.environmentIntensity = Math.abs(2 * t - 1) * (t < 0.5 ? day : night).env.intensity;
-    if (red) for (const l of [this.front, this.ceiling, this.guestFace, this.window]) l.color.lerp(RED, red);
+    if (red) {
+      // Red all round, but some plain light from the front, so green still looks green and a face can be read.
+      for (const l of [this.ceiling, this.guestFace, this.window]) l.color.lerp(RED, red);
+      this.front.color.lerp(PLAIN, red * 0.8);
+      this.sun.intensity *= 1 - red * 0.8;
+      this.scene.environmentIntensity *= 1 - red * 0.45;
+    }
     this.renderer.toneMappingExposure = mix(day.exposure, night.exposure) * (1 - dim);
   }
 

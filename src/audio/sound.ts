@@ -54,6 +54,8 @@ export class Sound {
   chime() { [659, 831, 988].forEach((f, i) => this.tone(f, 0.8, 0.09, i * 0.075)); }
   bonus() { [988, 1319, 1661, 1976].forEach((f, i) => this.tone(f, 0.7, 0.07, 0.25 + i * 0.08)); }
   thud() { this.slide(130, 48, 0.24, 0.5); this.hiss(320, 0.12, 0.25); }
+  squish() { this.slide(520, 130, 0.22, 0.2); this.hiss(700, 0.12, 0.12); }
+  pop() { this.slide(180, 760, 0.13, 0.22); this.tone(988, 0.25, 0.05, 0.1); }
   shake() { this.slide(92, 38, 0.6, 0.45); this.hiss(170, 0.55, 0.5); }
   doors(opening: boolean) { this.hiss(opening ? 900 : 1500, 0.34, 0.07, opening ? 1700 : 700); }
   cheer() { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 1.1, 0.08, i * 0.11)); }

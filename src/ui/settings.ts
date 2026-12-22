@@ -4,15 +4,18 @@ export interface Settings {
   /** Replaces shaking and dipping lights with a plain fade. */
   calm: boolean;
   muted: boolean;
+  /** Has been through the opening, or skipped it. */
+  knowsStory: boolean;
 }
 
 export function loadSettings(): Settings {
-  const defaults: Settings = { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, muted: false };
+  const defaults: Settings = { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, muted: false, knowsStory: false };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     return {
       calm: typeof saved.calm === 'boolean' ? saved.calm : defaults.calm,
       muted: typeof saved.muted === 'boolean' ? saved.muted : defaults.muted,
+      knowsStory: saved.knowsStory === true,
     };
   } catch {
     return defaults;

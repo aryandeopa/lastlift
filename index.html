@@ -24,6 +24,11 @@
       </div>
     </div>
     <p id="lesson" role="status" hidden></p>
+    <p id="warning" role="alert" hidden></p>
+    <div id="story" hidden>
+      <p id="tale" role="status"></p>
+      <button type="button" id="skip" class="text">Skip</button>
+    </div>
     <div id="controls" hidden>
       <button type="button" class="answer let-in" data-answer="letIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Let in</button>
       <button type="button" class="answer shut" data-answer="shut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>Shut</button>
@@ -35,6 +40,7 @@
     <section id="title" hidden>
       <h1 class="unseen">Last Lift</h1>
       <button type="button" id="start" class="plain" data-first>Start shift</button>
+      <button type="button" id="replay" class="text" hidden>Watch the story</button>
       <button type="button" class="text research-only" data-open-results hidden>Results</button>
     </section>
     <section id="pause" class="cover" hidden>

@@ -11,8 +11,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
-    "@fontsource/limelight": "^5.3.1",
+    "@fontsource/caesar-dressing": "^5.3.1",
+    "@fontsource/galindo": "^5.3.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
