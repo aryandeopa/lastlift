@@ -1,0 +1,118 @@
+# Last Lift
+
+A 3D browser game. You run a lift in an old hotel. By day, match their mood. By night, match their kind.
+
+Built with Vite, TypeScript and Three.js. There is no backend, no account and no analytics. After loading, the game makes no network calls.
+
+## Run it
+
+Needs Node 22 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the game at the address it prints |
+| `npm test` | Runs the unit tests for rules, guest balance, scoring and research figures |
+| `npm run build` | Checks types and writes the finished game to `dist/` |
+| `npm run preview` | Serves `dist/` to try the finished build |
+| `npm run models -- "<folder>"` | Compresses the original GLBs from a folder into `public/models/` |
+
+To play on a phone on the same Wi-Fi, run `npm run dev -- --host` and open the network address it prints.
+
+## Deploy it
+
+Run `npm run build` and upload the contents of `dist/` to any static host. Addresses are relative, so a subfolder works too. Serve it over HTTPS.
+
+## Controls
+
+Tap or click the buttons on screen or in the lift. On a keyboard, `←` or `A` lets the guest in, `→` or `D` shuts the doors, and `Esc` pauses.
+
+## Address options
+
+| Option | Effect |
+|---|---|
+| `?ride=4` | Starts at that ride |
+| `?seed=5` | Deals the same guests every time |
+| `?research=1` | Adds a Results link on the title and shift-over screens |
+
+Join them with `&`, for example `?ride=3&research=1`.
+
+## Change the numbers
+
+Everything you can tune is in `src/config.ts`. Save the file while `npm run dev` is running and the page reloads.
+
+| To change | Edit |
+|---|---|
+| Rides: light, floors, switch chance, walk time, angry faces | `RIDES` |
+| Shortest walk time, and how fast guests speed up | `WALK` |
+| Points, streaks and the speed bonus | `POINTS` |
+| Lives | `LIVES` |
+| Length of each step of a turn | `TIMING` |
+| Limits on repeated answers and turns without a switch | `GUESTS` |
+| Hoodie and button colours | `COLORS` |
+| Day and night lighting | `LIGHTS` |
+| Cameras and where people stand | `CAMERA`, `PLACE` |
+| How the lift travels between floors, and its marble floor | `TRAVEL` |
+| Bloom, floor reflections, lacquered wood | `FINISH` |
+| Picture quality on slow devices | `QUALITY` |
+
+Run `npm test` afterwards. Some tests check the numbers from the design, so they fail on purpose when you change those numbers. Update the test if the change is intended.
+
+Keep the mistake dips safe: `MOTION.dips` divided by `TIMING.mistake` in seconds must stay under 3 a second.
+
+## Where things are
+
+```
+src/config.ts        all tunable numbers
+src/game/            rules, guest schedule, lives and score (no Three.js)
+src/play.ts          the steps of a turn, and what moves in each
+src/scene/           loading, lights, cameras, title view, characters
+src/ui/              screens, HUD, input, settings
+src/audio/           generated sounds
+src/data/            saving turns, research figures, CSV
+scripts/             model compression
+tests/               unit tests
+```
+
+## Decisions that may change
+
+From the brief:
+
+- The ground floor is hidden and random, between 12 and 18 floors from ride 3. It is not endless.
+- A mistake restarts the same ride.
+- After losing all lives, "Try again" restarts that ride with three lives.
+- Walk time never goes below 900 ms. This needs testing with real players.
+- Angry faces start at ride 6.
+
+Chosen while building:
+
+- Lives, score and streak carry into the next ride. "Try again" sets the score back to 0.
+- The 5th and 10th correct answers in a row are the first to score ×2 and ×3. The multiplier also covers the bonus points.
+- The speed bonus starts after three correct answers in a ride.
+- Winning a ride always earns at least one star.
+- A third turn in a row with no press is dropped, and the game asks "Still there?". Otherwise it would always end the shift first.
+- Pausing throws the current guest away and a new one comes, so pausing to think does not help.
+- After a Let in, the doors stay open 550 ms longer while the earlier passenger gets off.
+- The mistake effect lasts 800 ms rather than 400 ms, because two dips in 400 ms would break the flicker limit.
+- On phones in portrait, the camera is further back with a narrower view than the tested position. That makes the guest's face about 80 px tall.
+- Large, sharp screens are drawn slightly softer than their full resolution, because bloom and reflections would otherwise be too slow. Slow devices lose bloom first, then floor reflections.
+- The doors are an open brass gate, so the old lobby, the shaft wall and the next lobby can be seen going past. In calm mode the view fades to dark and back instead.
+- The lift floor is polished marble with brass strips, not the checkered tiles in the lift model.
+- The interface follows the hotel (brass, enamel, Limelight lettering) instead of the plain black and white in the brief. Lives are hotel key tags, and the score sits in a floor-counter plate at the top centre.
+- `Lift_shaft.glb` and `Mutant_slightly_sad.glb` are not used. The second one stays behind `GUESTS.useSlightlySad`. To switch it on, also remove it from `SKIP` in `scripts/compress-models.mjs` and compress the models again.
+
+## Recorded data
+
+Each answered turn is saved in the browser's IndexedDB on the player's own device. Export it as CSV, or delete it, from the Results page.
+
+- Reaction time runs from the frame in which the guest is first drawn to the input event's own timestamp. The screen shows that frame slightly later, usually by one or two refreshes, so compare times within a device and not between devices.
+- `cueTime` runs from the doors starting to open until the guest appears. It is longer after a Let in.
+- `worstFrame` is the longest gap between frames during the turn. Consider leaving out turns where it is high.
+- The figures leave out the first turn of a ride, turns after a mistake or pause, and times under 200 ms.
+- Switch cost uses mixed rides only. Each direction is compared with repeat turns in the light it switches to.
+
+This is an untested training idea. It does not treat, diagnose or improve any condition, and nothing in the game should say that it does.

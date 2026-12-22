@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1A0806" />
+    <link rel="icon" href="data:," />
+    <title>Last Lift</title>
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <canvas id="stage" aria-label="Hotel lift"></canvas>
+    <div id="hud" hidden>
+      <div id="hearts" role="img"></div>
+      <div class="counter">
+        <div class="plate"><i class="down" aria-hidden="true"></i><strong id="score" aria-label="Score">0</strong><i class="down" aria-hidden="true"></i></div>
+        <span id="streak"></span><span id="gain" aria-hidden="true"></span>
+      </div>
+      <div class="tools">
+        <button type="button" id="pause-button" class="tool" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg></button>
+        <button type="button" id="mute-button" class="tool" aria-label="Sound" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path class="waves" d="M15.5 9a4 4 0 010 6M18 6.5a8 8 0 010 11" /><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5" /></svg>
+        </button>
+      </div>
+    </div>
+    <p id="lesson" role="status" hidden></p>
+    <div id="controls" hidden>
+      <button type="button" class="answer let-in" data-answer="letIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Let in</button>
+      <button type="button" class="answer shut" data-answer="shut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>Shut</button>
+    </div>
+
+    <div id="blackout"></div>
+    <div id="doors" class="on" aria-hidden="true"><i></i><i></i></div>
+
+    <section id="title" hidden>
+      <h1 class="unseen">Last Lift</h1>
+      <button type="button" id="start" class="plain" data-first>Start shift</button>
+      <button type="button" class="text research-only" data-open-results hidden>Results</button>
+    </section>
+    <section id="pause" class="cover" hidden>
+      <div class="panel">
+        <h2 id="pause-title">Paused</h2>
+        <button type="button" id="resume" class="plain" data-first>Keep going</button>
+        <button type="button" id="open-settings" class="quiet">Settings</button>
+        <button type="button" id="quit" class="quiet">End shift</button>
+      </div>
+    </section>
+    <section id="settings" class="cover" hidden>
+      <div class="panel">
+        <h2>Settings</h2>
+        <label class="row">Sound<input type="checkbox" role="switch" id="set-sound" data-first /></label>
+        <label class="row">Reduce flicker and motion<input type="checkbox" role="switch" id="set-calm" /></label>
+        <button type="button" id="close-settings" class="plain">Done</button>
+      </div>
+    </section>
+    <section id="won" class="ending" hidden>
+      <div class="panel">
+        <h2>Ground floor</h2>
+        <div id="stars" role="img"></div>
+        <p id="won-score"></p>
+        <button type="button" id="next" class="plain" data-first>Next ride</button>
+      </div>
+    </section>
+    <section id="over" class="cover" hidden>
+      <div class="panel">
+        <h2>Shift over</h2>
+        <p id="over-score"></p>
+        <button type="button" id="again" class="plain" data-first>Try again</button>
+        <button type="button" id="over-quit" class="quiet">Back to the hotel</button>
+        <button type="button" class="text research-only" data-open-results hidden>Results</button>
+      </div>
+    </section>
+    <section id="results" hidden></section>
+
+    <div id="loading" role="progressbar" aria-label="Loading"><i></i></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

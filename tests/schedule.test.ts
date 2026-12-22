@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { COLORS } from '../src/config';
+import { seeded } from '../src/game/random';
+import { correctAnswer } from '../src/game/rules';
+import { makeRide, redeal, Turn } from '../src/game/schedule';
+
+const RIDES = 1000;
+const generate = (ride: number) => Array.from({ length: RIDES }, (_, seed) => makeRide(ride, seeded(seed * 7919 + ride)));
+const share = (list: Turn[], test: (t: Turn) => boolean) => list.filter(test).length / list.length;
+const sameMood = (t: Turn) => t.passenger.mood === t.guest.mood;
+const sameKind = (t: Turn) => t.passenger.kind === t.guest.kind;
+const longest = (flags: boolean[]) => flags.join('').split('false').reduce((m, s) => Math.max(m, s.length / 4), 0);
+
+describe.each([1, 2, 3, 4, 5, 6, 9])(`ride %i, ${RIDES} generated rides`, (ride) => {
+  const rides = generate(ride);
+  const turns = rides.flat();
+
+  it('has the right number of floors', () => {
+    const lengths = new Set(rides.map((r) => r.length));
+    const want = ride <= 2 ? [6] : [12, 13, 14, 15, 16, 17, 18];
+    expect([...lengths].sort((a, b) => a - b)).toEqual(want);
+  });
+
+  it('uses each of the four combinations equally in every ride, give or take one', () => {
+    for (const r of rides) {
+      const counts = [0, 0, 0, 0];
+      for (const t of r) counts[(sameMood(t) ? 2 : 0) + (sameKind(t) ? 1 : 0)]++;
+      expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('makes half the answers Let in, so always pressing Shut never works', () => {
+    expect(share(turns, (t) => t.answer === 'letIn')).toBeCloseTo(0.5, 1);
+    for (const r of rides) {
+      expect(r.some((t) => t.answer === 'letIn')).toBe(true);
+      expect(r.some((t) => t.answer === 'shut')).toBe(true);
+    }
+  });
+
+  it('has the two rules disagree on about half the turns', () => {
+    expect(share(turns, (t) => sameMood(t) !== sameKind(t))).toBeCloseTo(0.5, 1);
+  });
+
+  it('never repeats an answer more than 4 times', () => {
+    for (const r of rides) {
+      expect(longest(r.map((t) => t.answer === 'letIn'))).toBeLessThanOrEqual(4);
+      expect(longest(r.map((t) => t.answer === 'shut'))).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('stores the correct answer and hands the lift over after each Let in', () => {
+    for (const r of rides) r.forEach((t, i) => {
+      expect(t.floor).toBe(i + 1);
+      expect(t.answer).toBe(correctAnswer(t.light, t.passenger, t.guest));
+      if (i) expect(t.passenger).toBe(r[i - 1].answer === 'letIn' ? r[i - 1].guest : r[i - 1].passenger);
+    });
+  });
+
+  it('mixes men and women evenly within each mood', () => {
+    for (const mood of ride >= 6 ? ['happy', 'sad', 'angry'] : ['happy', 'sad']) {
+      const humans = turns.filter((t) => t.guest.kind === 'human' && t.guest.mood === mood);
+      expect(share(humans, (t) => t.guest.model.includes('_man_'))).toBeCloseTo(0.5, 1);
+    }
+  });
+
+  it('uses angry faces only from ride 6, and never the subtle sad one', () => {
+    expect(turns.some((t) => t.guest.mood === 'angry')).toBe(ride >= 6);
+    expect(turns.some((t) => t.guest.model === 'Mutant_slightly_sad')).toBe(false);
+  });
+
+  it('gives hoodie colours that say nothing about mood', () => {
+    for (const mood of ['happy', 'sad']) {
+      const mutants = turns.filter((t) => t.guest.kind === 'mutant' && t.guest.mood === mood);
+      for (const hoodie of COLORS.hoodies) expect(share(mutants, (t) => t.guest.hoodie === hoodie)).toBeCloseTo(0.25, 1);
+    }
+  });
+});
+
+describe('day and night', () => {
+  it('marks a switch exactly when the light changes, never on the first floor', () => {
+    for (const r of generate(4)) r.forEach((t, i) => expect(t.switched).toBe(i > 0 && t.light !== r[i - 1].light));
+  });
+  it('stays day in ride 1 and night in ride 2', () => {
+    expect(generate(1).flat().every((t) => t.light === 'day')).toBe(true);
+    expect(generate(2).flat().every((t) => t.light === 'night')).toBe(true);
+  });
+  it.each([[3, 0.25], [4, 0.5], [6, 0.5]])('ride %i switches on about the configured share of floors', (ride, chance) => {
+    const later = generate(ride).flatMap((r) => r.slice(1));
+    const rate = share(later, (t) => t.switched);
+    expect(rate).toBeGreaterThan(chance - 0.02);
+    // Slightly above, because a switch is forced after 5 floors without one.
+    expect(rate).toBeLessThan(chance + 0.06);
+  });
+  it.each([3, 4, 5, 6])('ride %i never goes more than 5 turns without a switch', (ride) => {
+    for (const r of generate(ride)) expect(longest(r.slice(1).map((t) => !t.switched))).toBeLessThanOrEqual(5);
+  });
+});
+
+it('gives the same ride for the same seed', () => {
+  expect(makeRide(4, seeded(12))).toEqual(makeRide(4, seeded(12)));
+  expect(makeRide(4, seeded(12))).not.toEqual(makeRide(4, seeded(13)));
+});
+
+describe('dealing the rest of a ride again after a pause', () => {
+  it('keeps the past, the lights, the length and the mix of combinations', () => {
+    const mix = (r: Turn[]) => r.map((t) => `${sameMood(t)}${sameKind(t)}`).sort();
+    for (let seed = 0; seed < 300; seed++) {
+      const rng = seeded(seed), before = makeRide(4, rng), at = seed % before.length;
+      const after = redeal(4, before, at, rng);
+      expect(after.slice(0, at)).toEqual(before.slice(0, at));
+      expect(after.map((t) => [t.floor, t.light, t.switched])).toEqual(before.map((t) => [t.floor, t.light, t.switched]));
+      expect(after[at].passenger).toBe(before[at].passenger);
+      expect(mix(after)).toEqual(mix(before));
+      after.forEach((t, i) => {
+        expect(t.answer).toBe(correctAnswer(t.light, t.passenger, t.guest));
+        if (i) expect(t.passenger).toBe(after[i - 1].answer === 'letIn' ? after[i - 1].guest : after[i - 1].passenger);
+      });
+    }
+  });
+});
