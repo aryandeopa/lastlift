@@ -5,6 +5,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { COLORS, FINISH } from '../config';
 import type { Mood } from '../game/rules';
 import type { CharacterModel } from '../game/schedule';
+import { makeTwins, skipUnseen } from './far';
 
 const PEOPLE = ['Human_man', 'Human_woman', 'Mutant', 'Operator'] as const;
 export const FILES = ['Hotel', 'Lift', 'Lobby_day', 'Lobby_night', ...PEOPLE] as const;
@@ -26,6 +27,7 @@ export async function loadModels(onProgress: (fraction: number) => void): Promis
   );
   const models = Object.fromEntries(entries) as Models;
   fixShutButton(models.Lift);
+  await makeTwins(PEOPLE.map((name) => models[name]));
   return models;
 }
 
@@ -63,7 +65,7 @@ export function spawn(models: Models, name: ModelName, hoodie: string): Group {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     // Arms and legs move outside the box measured for the standing pose.
-    mesh.frustumCulled = false;
+    skipUnseen(mesh);
     if (material.name.endsWith('_r45_m0')) material.roughness = FINISH.skin;
     if (!material.name.startsWith('G_Hoodie')) return;
     let own = cloned.get(material);

@@ -20,7 +20,9 @@ export const TITLE = {
   /** Tested at look y 7 and 37 degrees. Slightly wider and lower here, to leave room for the button. */
   camera: { pos: [6.5, 8.2, 27] as Vec3, look: [-0.5, 6.1, 0] as Vec3, fov: 41 },
   /** Half the width that must stay in view, as a fraction of distance. Keeps the whole sign on a phone. */
-  halfWidth: 0.27,
+  halfWidth: 0.232,
+  /** Moves the picture over, as a share of the screen, to leave room for the buttons: right when wide, up when tall. */
+  shift: { wide: 0.13, tall: 0.1 },
   /** Where the camera drifts to as the story begins. */
   close: { pos: [3.4, 7.6, 13.5] as Vec3, look: [0, 7.3, 0] as Vec3 },
   /** Who is at home: model, x, y, z, turn and hoodie. From the staged cover scene. */
@@ -32,9 +34,17 @@ export const TITLE = {
     ['Human_woman_sad', -0.42, 7.08, 0.1, 0.25], ['Operator_happy', 0.38, 7.08, 0.2, -0.15],
   ] as [CharacterModel | 'Operator_happy', number, number, number, number, string?][],
   /** Evening haze between the camera and the skyline. */
-  haze: { colour: '#f6ab5c', near: 26, far: 150 },
+  haze: { colour: '#d0607a', near: 30, far: 130 },
   /** From the horizon up. */
-  sky: ['#FFE3A6', '#FFC463', '#F08A3C', '#D9622E'],
+  sky: ['#FFDf9A', '#FF9C52', '#DB5470', '#7B3580', '#35205F', '#24174A'],
+  dusk: {
+    /** New colours for the skyline, its windows and the ground, by the start of the material's name. */
+    paint: { G_E0964A: '#7a3f7c', G_D37F3C: '#5f3274', G_EDAA5E: '#93496f', G_A84E1E: '#43235a', G_FFD58A: '#ffc268', G_C98A4A: '#5c3558', G_3F8A4C: '#2f7f5c' },
+    /** x, y, z, size and colour. */
+    clouds: [[-50, 21, -72, 4.4, '#e8705f'], [33, 27, -74, 4.6, '#b8487a'], [-60, 9, -78, 3.6, '#ffa766'], [38, 13, -78, 4, '#f28160'], [-22, 36, -80, 3.4, '#7a3a8c']] as [number, number, number, number, string][],
+    stars: 90,
+  },
+  street: { wide: 45, walk: [1.5, 5.0], road: [5.22, 15.8], lamps: [[-2.4, 2.1], [2.4, 2.1]] as [number, number][] },
 };
 
 export const PLACE = {
@@ -60,6 +70,8 @@ export const PLACE = {
   fight: { x: 0.6, portraitX: 0.52, z: 1.05, turn: 0.74 },
   /** Caught in the gate: where, how thin, and how far apart the leaves are held. */
   caught: { pos: [0, 0, -0.02] as Vec3, thin: 0.3, gap: 0.12, out: [0.1, 0, -0.95] as Vec3 },
+  /** Where someone shut out holds on to the gate. */
+  clinging: [0.36, 0, -0.44] as Vec3,
   buttonTravel: 0.035,
   characterScale: 1.04,
   doorOpenX: 1.0,
@@ -83,6 +95,8 @@ export const TIMING = {
   row: 2100,
   /** No answer in time: into the gate, squeezed, popped out, gate shut. */
   squish: { into: 170, shutBy: 430, popAt: 1250, outBy: 1650, lasts: 2300 },
+  /** The right guest shut out: they run to the gate and hold on, then the lift leaves without them. */
+  shutOut: { reach: 620, leaves: 1500, lasts: 2850 },
   mistakeFade: 350,
   /** A moment with the doors shut before a ride's first floor. */
   settle: 500,
@@ -114,6 +128,8 @@ export const ROW = {
 
 /** How the characters' skeletons move. Lengths in metres, angles in radians. */
 export const BODY = {
+  /** Arms of someone holding the gate. */
+  grip: { up: -1.3, aside: 0.14, elbow: -0.8 },
   /** Step length at a crawl, how much longer it gets per metre a second, and the longest. Feet never slide. */
   step: { from: 0.15, perSpeed: 0.27, most: 0.8 },
   /** How far a planted foot trails before it has to lift. */
@@ -146,7 +162,8 @@ export const TRAVEL = {
   /** How far down the wall fills the gate, so the lobbies can change places unseen. */
   swapAt: 2.64,
   wallZ: -0.2,
-  gate: { width: 1, height: 2.63, stile: 0.05, sill: 0.62, z: -0.02, ring: { y: 1.5, r: 0.56 }, bar: { count: 6, r: 0.0085 }, enamel: '#5c0d14' },
+  /** Each leaf of brass: the post between door and side panel, where the arch starts, the bars, and how thick the scrolls are. */
+  gate: { width: 1, height: 2.63, z: -0.02, post: 0.66, lintel: 1.98, bars: { count: 3, span: [1.0, 1.6] }, r: 0.0165 },
   lamp: { day: '#FFC46B', night: '#8FA8FF' },
   /** The camera floats up as the lift drops away, then sinks as it lands. */
   lift: 0.05,
@@ -174,8 +191,14 @@ export const STORY = {
   fight: 1900,
 };
 
-/** Said when a guest reaches the gate unanswered. */
-export const TOO_SLOW = 'Too slow! Choose before they reach the gate.';
+/** Why a turn went wrong, in a few words. */
+export const REASONS = {
+  tooSlow: 'Too slow! Choose before they reach the gate.',
+  clash: (a: string, b: string) => `One ${a}, one ${b}. Moods clash by day!`,
+  feud: 'Humans and mutants fight after dark!',
+  sameMood: (mood: string) => `Both were ${mood}. By day, that’s a match!`,
+  sameKind: (kind: string) => `Both were ${kind}s. At night, that’s a match!`,
+};
 
 /** One short line, shown on the first floors of the first two rides. */
 export const LESSONS: Partial<Record<number, string>> = {
@@ -290,6 +313,18 @@ export const QUALITY = {
   /** A median frame slower than this, in milliseconds, moves down one step. */
   slowFrame: 24,
   framesToJudge: 60,
+};
+
+/** Simpler shapes for what is far off, and nothing at all for what cannot be seen. */
+export const FAR = {
+  /** Shapes with fewer triangles than `least` stay as they are. The rest keep `share` of theirs, unless the outline would move by more than `error` of the shape's size. */
+  least: 200,
+  share: 0.12,
+  error: 0.012,
+  /** Metres from someone's waist to their furthest fingertip or horn, in any pose. */
+  personReach: 1.5,
+  /** Half the doorway, and how much wider the view gets per metre beyond it, from the nearest place the camera goes. */
+  lobby: { doorway: 1.1, spread: 0.42 },
 };
 
 export const RENDER = {

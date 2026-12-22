@@ -11,6 +11,7 @@ import { installToneMapping } from './tonemap';
 import { Dust } from './air';
 import { clench, Row } from './row';
 import { Bodies, lampLight } from './trace';
+import { emptyUnseen, withTwins } from './far';
 import { marble, openGate, Shaft } from './travel';
 import { liftWear, lobbyWear } from './wear';
 
@@ -67,12 +68,14 @@ export class Stage {
   private close = 0;
   /** Stops the haze and dust from drifting. */
   calm = false;
+  private people = new Map<Group, Mesh[]>();
   private doorL: Object3D;
   private doorR: Object3D;
 
   constructor(canvas: HTMLCanvasElement, private models: Models) {
     installToneMapping();
-    const r = (this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
+    const r = (this.renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }));
+    // Only finished pictures reach the canvas. Edges are smoothed before that, in `Finish`.
     r.outputColorSpace = SRGBColorSpace;
     r.toneMapping = CustomToneMapping;
     r.shadowMap.enabled = true;
@@ -139,6 +142,8 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
       this.setLight(light);
       this.renderer.shadowMap.needsUpdate = true;
     }, { day: paint(this.models.Lobby_day), night: paint(this.models.Lobby_night) });
+    // The reflections above have seen all of the lobbies. From now on only the doorway's view of them counts.
+    for (const lobby of [this.models.Lobby_day, this.models.Lobby_night]) emptyUnseen(lobby);
     for (const c of cast) c.visible = true;
     this.models.Lobby_day.visible = this.models.Lobby_night.visible = true;
     this.shaft.showAll();
@@ -223,6 +228,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     this.doorR.position.x = PLACE.doorOpenX * open;
   }
 
+
   setButton(which: Answer, pressed: number) {
     this.buttons[which].position.z = -PLACE.buttonTravel * pressed;
   }
@@ -249,10 +255,16 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     c.add(contactShadow());
     this.scene.add(c);
     this.bodies.add(c);
+    const meshes: Mesh[] = [];
+    eachMesh(c, (mesh) => meshes.push(mesh));
+    this.people.set(c, meshes);
     return c;
   }
 
+  private *crowd() { for (const meshes of this.people.values()) yield* meshes; }
+
   removeCharacter(c: Group) {
+    this.people.delete(c);
     this.scene.remove(c);
     this.bodies.remove(c);
     retire(c);
@@ -315,7 +327,8 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     this.camera.position.y += this.bob;
     this.camera.rotation.z += this.roll;
     this.bodies.update();
-    this.mirror.render(this.scene, this.camera);
+    // The blurred reflections and the shadows, which are both drawn here, make do with simple shapes.
+    withTwins(this.crowd(), () => this.mirror.render(this.scene, this.camera));
     this.finish.bounce.sun = this.rig.sun;
     const { day, night } = FINISH.beams;
     this.finish.bounce.haze = (day + (night - day) * this.lightAt) * (1 - this.red * 0.7);

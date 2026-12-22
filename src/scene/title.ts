@@ -6,13 +6,20 @@ import { COLORS, MOTION, RENDER, TITLE } from '../config';
 import type { Mood } from '../game/rules';
 import { Body, STILL } from './body';
 import type { Finish } from './finish';
+import { useTwins } from './far';
+import { LightRig } from './lights';
 import { eachMesh, Models, spawn } from './load';
+import { DuskSky, makeStreet, paintTown } from './street';
 
 /** The cutaway hotel at golden hour. The sign on its roof is the title. */
 export class TitleView {
   private scene = new Scene();
   private camera = new PerspectiveCamera(TITLE.camera.fov, 1, 1, 400);
 
+  private dusk = new DuskSky();
+
+  private sun: DirectionalLight;
+  private asleep = false;
   private people: { body: Body; waves: boolean }[] = [];
 
   constructor(private renderer: WebGLRenderer, private finish: Finish, models: Models, reflections: Texture) {
@@ -21,14 +28,16 @@ export class TitleView {
     const hotel = models.Hotel;
     for (const [name, x, y, z, turn, hoodie] of TITLE.guests) {
       const guest = spawn(models, name, hoodie ?? COLORS.hoodies[0]);
+      useTwins(guest);
       guest.position.set(x, y, z);
       guest.rotation.y = turn;
       this.scene.add(guest);
       this.people.push({ body: new Body(guest, name.split('_').pop() as Mood, this.people.length * 0.37), waves: /^(Human|Mutant).*happy$/.test(name) });
     }
     eachMesh(hotel, (mesh) => { mesh.castShadow = mesh.receiveShadow = true; });
-    this.scene.add(hotel, sky());
-    this.scene.add(new AmbientLight(new Color().setRGB(0.75, 0.42, 0.5), 0.8));
+    paintTown(hotel);
+    this.scene.add(hotel, sky(), makeStreet(), this.dusk.group);
+    this.scene.add(new AmbientLight(new Color().setRGB(0.62, 0.4, 0.68), 0.9));
     const sun = new DirectionalLight(new Color().setRGB(1, 0.42, 0.12), 5.5);
     sun.position.set(-22, 13, 14);
     sun.castShadow = true;
@@ -39,6 +48,8 @@ export class TitleView {
     // People only sway on the spot, so one shadow drawing is enough.
     sun.shadow.autoUpdate = false;
     sun.shadow.needsUpdate = true;
+    LightRig.leanShadow(sun);
+    this.sun = sun;
     this.renderer.shadowMap.needsUpdate = true;
     const front = new DirectionalLight(new Color().setRGB(1, 0.7, 0.45), 1.3);
     front.position.set(6, 9, 27);
@@ -54,7 +65,18 @@ export class TitleView {
     this.render(0, true);
   }
 
+  /** Lets go of the shadow picture during a ride. It is drawn again on the way back. */
+  sleep() {
+    if (this.asleep) return;
+    this.asleep = true;
+    this.sun.shadow.map?.dispose();
+  }
+
   render(now: number, still: boolean, push = 0) {
+    if (this.asleep) {
+      this.asleep = false;
+      this.sun.shadow.needsUpdate = this.renderer.shadowMap.needsUpdate = true;
+    }
     const c = this.renderer.domElement, aspect = c.clientWidth / Math.max(1, c.clientHeight);
     const { pos, look, fov } = TITLE.camera, { sway, rise, seconds } = MOTION.titleDrift;
     const turn = still ? 0 : (now / 1000 / seconds) * Math.PI * 2;
@@ -64,6 +86,10 @@ export class TitleView {
     const half = Math.max(Math.tan((fov * Math.PI) / 360), TITLE.halfWidth / aspect);
     this.camera.fov = (Math.atan(half) * 360) / Math.PI;
     this.camera.aspect = aspect;
+    // Slides back to the middle as the story moves in.
+    const { wide, tall } = TITLE.shift, off = 1 - push;
+    this.camera.setViewOffset(1000 * aspect, 1000, aspect > 1 ? -wide * 1000 * aspect * off : 0, aspect > 1 ? 0 : tall * 1000 * off, 1000 * aspect, 1000);
+    if (!still) this.dusk.drift(now / 1000);
     this.camera.updateProjectionMatrix();
     // Now and then someone in a good mood throws their arms up at the window.
     if (!still || !now) this.people.forEach(({ body, waves }, i) => {

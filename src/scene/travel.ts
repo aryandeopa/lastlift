@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  NoColorSpace, Object3D, OctahedronGeometry, PlaneGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3,
+  NoColorSpace, Object3D, PlaneGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Light, TRAVEL } from '../config';
@@ -28,10 +28,10 @@ function cast(shapes: BufferGeometry[], material: MeshStandardMaterial, dress = 
 }
 
 /**
- * Swaps a solid door for one leaf of a grand old gate. Closed, the two leaves meet
- * in a ring that frames whoever is waiting, under a crown and over a rising sun.
- * It has had a few knocks since: a bent bar, a slipped crown, beads gone missing.
- * `side` is -1 for the left leaf.
+ * One leaf of the lift's gate, in place of the modelled door: open brass scrollwork after the lifts of the old
+ * ocean liners, kept to a few chunky curves. A narrow side panel, a door with a plume above, bars in the middle
+ * and a heart below, and half of a big arch over both. Whoever is waiting can be seen through it.
+ * One bar is bent, as it has had long use.
  */
 export function openGate(door: Object3D, side: -1 | 1) {
   let brass: MeshStandardMaterial | undefined;
@@ -39,115 +39,81 @@ export function openGate(door: Object3D, side: -1 | 1) {
     if (material.name.startsWith('G_C99A48')) brass = material;
     mesh.visible = false;
   });
-  if (!brass) throw new Error('Lift.glb door has no panel to open up');
-  const { width, height, stile, sill, z, ring, bar, enamel } = gate;
-  const metal: BufferGeometry[] = [], glaze: BufferGeometry[] = [];
-  const slab = (list: BufferGeometry[], x0: number, x1: number, y0: number, y1: number, deep: number, at = 0) =>
-    list.push(new BoxGeometry(x1 - x0, y1 - y0, deep).translate((side * (x0 + x1)) / 2, (y0 + y1) / 2, z + at));
-  /** A round bar between two points. */
-  const rod = (x0: number, y0: number, x1: number, y1: number, r: number, at = 0) => {
-    const dx = side * (x1 - x0), dy = y1 - y0;
-    metal.push(new CylinderGeometry(r, r, Math.hypot(dx, dy), 10).rotateZ(-Math.atan2(dx, dy)).translate((side * (x0 + x1)) / 2, (y0 + y1) / 2, z + at));
+  if (!brass) throw new Error('Lift.glb door has no panel to replace');
+  const { width, height, z, post, lintel, bars, r } = gate;
+  const metal: BufferGeometry[] = [];
+
+  // Everything is drawn for the right leaf and mirrored for the left.
+  type Spot = [number, number];
+  const block = (x0: number, x1: number, y0: number, y1: number, deep: number) =>
+    metal.push(new BoxGeometry(x1 - x0, y1 - y0, deep).translate((side * (x0 + x1)) / 2, (y0 + y1) / 2, z));
+  const wire = (points: Spot[], thick = r, smoothness = 2) => {
+    const line = new CatmullRomCurve3(points.map(([x, y]) => new Vector3(side * x, y, z)), false, 'centripetal');
+    metal.push(new TubeGeometry(line, (points.length - 1) * smoothness, thick, 5));
   };
-  const bead = (x: number, y: number, r: number, tall = 1) => metal.push(new SphereGeometry(r, 12, 8).scale(1, tall, 0.8).translate(side * x, y, z));
-  const hoop = (x: number, y: number, r: number, thick: number, from: number, sweep: number) =>
-    metal.push(new TorusGeometry(r, thick, 10, Math.ceil(r * 40 + 14), sweep).rotateZ(from).scale(side, 1, 1).translate(side * x, y, z));
+  const knob = (x: number, y: number, size: number) => metal.push(new SphereGeometry(size, 8, 6).scale(1, 1, 0.7).translate(side * x, y, z));
+  /** A stem that curls up into a scroll. `from` is the angle where it joins the curl, `way` which way it winds. */
+  const scroll = (stem: Spot[], cx: number, cy: number, size: number, from: number, way: 1 | -1, thick = r) => {
+    const curl = Array.from({ length: 10 }, (_, i): Spot => {
+      const a = from + way * (i / 9) * Math.PI * 2.4, d = size * (1 - (i / 9) * 0.72);
+      return [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
+    });
+    wire([...stem, ...curl], thick);
+    knob(cx, cy, size * 0.3);
+  };
 
-  // The frame. Between the leaves the upright breaks for the ring.
-  slab(metal, width - stile, width, 0.01, height, 0.06);
-  for (const [from, to] of [[0.01, 0.07], [sill, sill + 0.05], [height - 0.07, height]]) slab(metal, 0, width, from, to, 0.06);
-  slab(metal, 0, 0.022, sill, ring.y - ring.r, 0.05);
-  slab(metal, 0, 0.022, ring.y + ring.r + 0.36, height, 0.05);
+  // The frame.
+  const right = width - 0.06, foot = 0.17;
+  block(right, width, 0.01, height, 0.08);
+  block(0.004, 0.05, 0.01, lintel, 0.07);
+  block(post, post + 0.045, 0.01, lintel, 0.08);
+  block(0.004, right, 0.01, foot, 0.06);
+  block(0, right, lintel - 0.03, lintel + 0.03, 0.09);
 
-  // The ring, two thin hoops with beads between them.
-  hoop(0, ring.y, ring.r, 0.02, -Math.PI / 2, Math.PI);
-  hoop(0, ring.y, ring.r + 0.075, 0.01, -Math.PI / 2, Math.PI);
-  for (let i = 0; i < 9; i++) {
-    if (side > 0 ? i === 6 || i === 7 : i === 2) continue;
-    const a = -Math.PI / 2 + ((i + 0.5) / 9) * Math.PI;
-    bead(Math.cos(a) * (ring.r + 0.042), ring.y + Math.sin(a) * (ring.r + 0.042), 0.017);
-  }
-
-  // The ring is filled in, so nobody can tell who is waiting until the leaves part.
-  const plate = (outline: [number, number][]) => glaze.push(new ExtrudeGeometry(
-    new Shape(outline.map(([x, y]) => new Vector2(side * x, y))), { depth: 0.012, bevelEnabled: false }).translate(0, 0, z - 0.012));
-  const R = ring.r + 0.075, arc = Array.from({ length: 25 }, (_, i): [number, number] => {
-    const a = -Math.PI / 2 + (i / 24) * Math.PI;
-    return [Math.cos(a) * R, ring.y + Math.sin(a) * R];
+  // The arch over the top, with solid brass in the corner outside it.
+  const rise = height - 0.05 - lintel, arch = Array.from({ length: 11 }, (_, i): Spot => {
+    const a = (i / 10) * (Math.PI / 2);
+    return [Math.cos(a) * right, lintel + Math.sin(a) * rise];
   });
-  plate(arc);
-  // A shield behind the crown, for horns, and a skirt under the ring, for coats.
-  plate([[0, ring.y], [0.5, ring.y], [0.5, ring.y + 0.62], [0.42, ring.y + 0.8], [0.24, ring.y + 0.86], [0.12, ring.y + 0.94], [0, ring.y + 1]]);
-  plate([[0, sill], [width - stile, sill], [width - stile, sill + 0.13], [0.62, sill + 0.24], [0.52, ring.y - 0.3], [0, ring.y - 0.3]]);
-  // A sunburst of brass petals. One has dropped off.
-  hoop(0, ring.y, 0.4, 0.008, -Math.PI / 2, Math.PI);
-  hoop(0, ring.y, 0.15, 0.014, -Math.PI / 2, Math.PI);
-  metal.push(new SphereGeometry(0.12, 24, 12, side > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI).scale(1, 1, 0.3).translate(0, ring.y, z));
-  for (let i = 0; i < 9; i++) {
-    if (side > 0 && i === 2) continue;
-    const long = i % 2 ? 0.375 : 0.515, wide = i % 2 ? 0.03 : 0.046;
-    const petal = new Shape([[-0.012, 0.18], [0.012, 0.18], [wide, long - 0.07], [0, long], [-wide, long - 0.07]].map(([x, y]) => new Vector2(x, y)));
-    const a = ((i + 0.5) / 9) * Math.PI;
-    metal.push(new ExtrudeGeometry(petal, { depth: 0.01, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.006, bevelSegments: 2 })
-      .rotateZ(-side * a).translate(0, ring.y, z + 0.004));
+  wire(arch, r * 2, 1);
+  metal.push(new ExtrudeGeometry(new Shape([...arch, [0, height] as Spot, [right, height] as Spot].map(([x, y]) => new Vector2(side * x, y))), { depth: 0.04, bevelEnabled: false }).translate(0, 0, z - 0.02));
+  // A shell in the middle of it, and a wave of two scrolls running out from there.
+  for (const a of [0.42, 0.8, 1.18]) wire([[0, lintel], [Math.cos(a) * 0.27, lintel + Math.sin(a) * 0.27]], r * 0.9, 1);
+  wire([[0, lintel], [0, height - 0.06]], r * 0.9, 1);
+  wire(Array.from({ length: 6 }, (_, i): Spot => { const a = (i / 5) * (Math.PI / 2); return [Math.cos(a) * 0.29, lintel + Math.sin(a) * 0.29]; }));
+  scroll([[0.12, height - 0.12], [0.3, lintel + 0.41]], 0.46, lintel + 0.23, 0.16, 1.9, -1);
+  scroll([[0.5, lintel + 0.03], [0.62, lintel + 0.08]], 0.74, lintel + 0.17, 0.1, -2.2, 1);
+
+  // The side panel: scrolls turning one way and then the other, up a single stem.
+  const mid = (post + 0.045 + right) / 2, reach = (right - post - 0.045) / 2 - 0.022, tall = (lintel - 0.05 - foot) / 4;
+  for (let i = 0; i < 4; i++) {
+    const way = i % 2 ? 1 : -1, y = foot + tall * (i + 0.5);
+    scroll([[mid - way * reach * 0.7, y - tall * 0.62], [mid - way * reach * 0.95, y - tall * 0.25]], mid, y, reach * 0.95, way > 0 ? Math.PI : 0, way > 0 ? -1 : 1);
   }
 
-  // Slim uprights that stop where the ring begins, each with a spear tip and a collar.
-  const outer = ring.r + 0.085;
-  for (let k = 1; k <= bar.count; k++) {
-    const x = (k / (bar.count + 1)) * (width - stile), half = x < outer ? Math.sqrt(outer ** 2 - x * x) : 0;
-    const runs = half > 0.04 ? [[sill + 0.05, ring.y - half], [ring.y + half, height - 0.07]] : [[sill + 0.05, height - 0.07]];
-    for (const [from, to] of runs) {
-      if (to - from < 0.05) continue;
-      if (side > 0 ? k === bar.count : k === 2 && from < 1) {
-        // Someone leaned on this one.
-        const by = side > 0 ? 0.075 : 0.05, mid = from + (to - from) * 0.55;
-        const bend = new CatmullRomCurve3([[x, from], [x, mid - 0.32], [x - by, mid], [x, mid + 0.32], [x, to]]
-          .filter(([, y]) => y >= from && y <= to).map(([px, y]) => new Vector3(side * px, y, z)));
-        metal.push(new TubeGeometry(bend, 24, bar.r, 10));
-        continue;
-      }
-      rod(x, from, x, to, bar.r);
-      if (to - from > 0.3) bead(x, (from + to) / 2, 0.02, 1.7);
-    }
+  // The door: a plume at the top, a heart at the bottom, and straight bars between.
+  const left = 0.05, c = (left + post) / 2, w = (post - left) / 2, [low, high] = bars.span;
+  for (const out of [-1, 1] as const) {
+    const turn = (a: number) => (out > 0 ? a : Math.PI - a), way = (out > 0 ? -1 : 1) as 1 | -1;
+    scroll([[c, high - 0.02], [c + out * w * 0.12, high + 0.14]], c + out * w * 0.5, high + 0.2, w * 0.42, turn(2.6), way);
+    scroll([[c, foot], [c + out * w * 0.7, foot + 0.2], [c + out * w * 0.93, foot + 0.42]], c + out * w * 0.48, low - 0.17, w * 0.42, turn(0), -way as 1 | -1);
+    scroll([[c + out * w * 0.95, foot]], c + out * w * 0.68, foot + 0.13, w * 0.24, turn(-0.4), -way as 1 | -1, r * 0.9);
   }
-  // Scrolls in the corners the ring leaves empty.
-  for (const [y, up] of [[sill + 0.17, 1], [height - 0.19, -1]]) {
-    hoop(0.8, y, 0.095, 0.011, up > 0 ? -2.6 : -1.1, 4.6);
-    hoop(0.8, y, 0.045, 0.01, up > 0 ? 0.4 : 1.6, 4.4);
-    bead(0.8, y, 0.018);
+  wire([[c, foot + 0.02], [c, low]], r, 1);
+  block(left, post, low - 0.014, low + 0.014, 0.035);
+  block(left, post, high - 0.014, high + 0.014, 0.035);
+  for (let i = 1; i <= bars.count; i++) {
+    const x = left + (i / (bars.count + 1)) * (post - left), bent = side < 0 && i === 1 ? 0.04 : 0;
+    wire([[x, low], [x - bent, (low + high) / 2], [x, high]], r, bent ? 3 : 1);
   }
-
-  // Half a crown, over the ring.
-  const crown = new Shape([[0, 0], [0.19, 0], [0.245, 0.17], [0.15, 0.1], [0.085, 0.205], [0.03, 0.1], [0, 0.25]].map(([x, y]) => new Vector2(x * side, y)));
-  // The right half has slipped, and lost the ball off its tip.
-  const slip = side > 0 ? -0.17 : 0.03, drop = ring.y + ring.r + (side > 0 ? 0.105 : 0.1);
-  metal.push(new ExtrudeGeometry(crown, { depth: 0.022, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }).rotateZ(slip).translate(0, drop, z - 0.011));
-  for (const [x, y] of side > 0 ? [[0.085, 0.222]] : [[0.245, 0.185], [0.085, 0.222], [0, 0.268]]) {
-    const c = Math.cos(slip), s = Math.sin(slip), px = side * x;
-    bead(side * (px * c - y * s), drop + px * s + y * c, 0.02);
-  }
-
-  // Below the sill, a sun rises over oxblood enamel.
-  slab(glaze, 0.012, width - stile, 0.07, sill, 0.028);
-  hoop(0, 0.09, 0.13, 0.016, 0, Math.PI / 2);
-  hoop(0, 0.09, 0.52, 0.009, 0, Math.PI / 2);
-  for (let i = 0; i <= 8; i++) {
-    // One ray has dropped off.
-    if (side > 0 && i === 5) continue;
-    const a = (i / 8) * (Math.PI / 2), long = i % 2 ? 0.44 : 0.52;
-    rod(Math.cos(a) * 0.14, 0.09 + Math.sin(a) * 0.14, Math.cos(a) * long, 0.09 + Math.sin(a) * long, i % 2 ? 0.006 : 0.01, 0.014);
-  }
-  slab(metal, 0.62, width - stile - 0.05, 0.12, 0.135, 0.04);
-  slab(metal, 0.62, width - stile - 0.05, sill - 0.065, sill - 0.05, 0.04);
-  slab(metal, 0.62, 0.635, 0.12, sill - 0.05, 0.04);
-  slab(metal, width - stile - 0.065, width - stile - 0.05, 0.12, sill - 0.05, 0.04);
-  metal.push(new OctahedronGeometry(0.07).scale(0.8, 1.5, 0.3).translate(side * 0.775, (sill + 0.07) / 2, z + 0.02));
+  // A pull handle where the two doors meet.
+  metal.push(new CylinderGeometry(0.016, 0.016, 0.42, 6).translate(side * 0.028, 1.02, z + 0.075));
+  for (const y of [0.85, 1.19]) metal.push(new BoxGeometry(0.02, 0.02, 0.07).translate(side * 0.028, y, z + 0.05));
 
   const old = brass.clone();
   old.vertexColors = true;
-  const spots = side > 0 ? [[0.9, 2.6, 0.5], [0.05, 0.1, 0.35], [0.62, 1.3, 0.22]] : [[-0.95, 0.65, 0.45], [-0.35, 2.05, 0.28]];
-  door.add(cast(metal, old, (g) => tarnish(g, spots as [number, number, number][])), cast(glaze, new MeshStandardMaterial({ color: enamel, roughness: 0.16 })));
+  const spots = side > 0 ? [[0.9, 2.5, 0.4], [0.3, 0.08, 0.2]] : [[-0.95, 0.5, 0.35], [-0.4, 2.1, 0.22]];
+  door.add(cast(metal, old, (g) => tarnish(g, spots as [number, number, number][])));
 }
 
 /** The stretch of wall between one floor's lobby and the next, seen through the gate on the way down. */
@@ -205,6 +171,8 @@ function canvas(w: number, h: number, paint: (g: CanvasRenderingContext2D) => vo
   texture.colorSpace = SRGBColorSpace;
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.anisotropy = 8;
+  // The graphics card has its own copy by now, so the drawing can go.
+  texture.onUpdate = () => { c.width = c.height = 1; texture.onUpdate = null; };
   return texture;
 }
 
@@ -229,8 +197,8 @@ export function marble(): { group: Group; stone: Mesh; material: MeshStandardMat
   let seed = 7;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   /** Paints the same drawing twice: once in colour, once as how metallic and rough each part is. */
-  const draw = (paints: Record<'night' | 'ivory' | 'wine' | 'gold' | 'chip' | 'under', string>, veins: boolean) => canvas(W, H, (g) => {
-    g.scale(px, px);
+  const draw = (paints: Record<'night' | 'ivory' | 'wine' | 'gold' | 'chip' | 'under', string>, veins: boolean, size = 1) => canvas(W * size, H * size, (g) => {
+    g.scale(px * size, px * size);
     g.translate(half, 0);
     g.fillStyle = paints.night;
     g.fillRect(-half, 0, half * 2, length);
@@ -314,7 +282,7 @@ export function marble(): { group: Group; stone: Mesh; material: MeshStandardMat
   });
   const colour = draw({ night, ivory, wine, gold, chip, under }, true);
   // Green is roughness and blue is metal, the way glTF packs them.
-  const finish = draw({ night: 'rgb(0,60,0)', ivory: 'rgb(0,74,0)', wine: 'rgb(0,62,0)', gold: 'rgb(0,66,235)', chip: 'rgb(0,230,0)', under: 'rgb(0,230,0)' }, false);
+  const finish = draw({ night: 'rgb(0,60,0)', ivory: 'rgb(0,74,0)', wine: 'rgb(0,62,0)', gold: 'rgb(0,66,235)', chip: 'rgb(0,230,0)', under: 'rgb(0,230,0)' }, false, 0.5);
   finish.colorSpace = NoColorSpace;
   const material = new MeshStandardMaterial({ map: colour, metalnessMap: finish, roughnessMap: finish, metalness: 1, roughness: 1 });
   const group = new Group();

@@ -25,6 +25,8 @@ export class Actor {
   private lastFrame = 0;
   private braced = 0;
   private angryFrom = Infinity;
+  private gripped = 0;
+  private gazing = 0;
 
   constructor(private stage: Stage, readonly character: Character, at: Vec3, turn: number, model = character.model) {
     this.root = stage.addCharacter(model, character.hoodie);
@@ -66,6 +68,13 @@ export class Actor {
   quarrel(from: number) {
     this.angryFrom = from;
     this.body.makeFists(this.root);
+  }
+
+  /** Takes hold of the gate, `held` 0 to 1, and looks down after the lift, `gaze` 0 to 1. */
+  cling(held: number, gaze: number) {
+    if (held && !this.gripped) this.body.makeFists(this.root);
+    this.gripped = held;
+    this.gazing = gaze;
   }
 
   /** Cartoon squeeze: below 1 is thinner and taller, above 1 wider and shorter. */
@@ -114,7 +123,7 @@ export class Actor {
     }
     this.body.pose(now, {
       walked: this.walked, stride: this.stride, heading: this.heading, walking: smooth(this.walking),
-      brace: this.braced + crouch, cheer, quarrel: smooth(MathUtils.clamp((now - this.angryFrom) / 260, 0, 1)),
+      brace: this.braced + crouch, cheer, quarrel: smooth(MathUtils.clamp((now - this.angryFrom) / 260, 0, 1)), grip: this.gripped, gaze: this.gazing,
     });
   }
 

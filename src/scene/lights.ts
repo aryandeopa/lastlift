@@ -1,6 +1,6 @@
 import {
-  BackSide, BoxGeometry, Color, CubeCamera, DirectionalLight, FrontSide, Group, HalfFloatType, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
-  PMREMGenerator, PointLight, Scene, Side, SpotLight, Texture, Vector3, WebGLCubeRenderTarget, WebGLRenderer, type Light as Light3,
+  BackSide, BoxGeometry, Color, CubeCamera, DepthTexture, DirectionalLight, FrontSide, Group, HalfFloatType, LessEqualCompare, LinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
+  PMREMGenerator, PointLight, RedFormat, Scene, Side, SpotLight, Texture, UnsignedShortType, Vector3, WebGLCubeRenderTarget, WebGLRenderer, WebGLRenderTarget, type Light as Light3,
 } from 'three';
 import { FINISH, Light, LIGHTS, RENDER } from '../config';
 
@@ -26,6 +26,7 @@ export class LightRig {
   private ceiling = new SpotLight(0xffffff, 1, 6, 1.35, 1, 2);
   private guestFace = new SpotLight(0xffffff, 1, 8, 0.5, 1, 2);
   readonly env: Record<Light, Texture>;
+  private painted: WebGLRenderTarget[] = [];
 
   constructor(private renderer: WebGLRenderer, private scene: Scene) {
     this.sun.castShadow = true;
@@ -35,6 +36,7 @@ export class LightRig {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
     this.sun.shadow.radius = 1.5;
+    LightRig.leanShadow(this.sun);
 
     this.window.position.set(0, 2.0, -8.7);
     this.window.target.position.set(0, 0.3, 0);
@@ -73,12 +75,24 @@ export class LightRig {
     this.scene.environmentIntensity = Math.abs(2 * t - 1) * (t < 0.5 ? day : night).env.intensity;
     if (red) {
       // Red all round, but some plain light from the front, so green still looks green and a face can be read.
-      for (const l of [this.ceiling, this.guestFace, this.window]) l.color.lerp(RED, red);
+      for (const l of [this.ceiling, this.window]) l.color.lerp(RED, red);
+      this.guestFace.color.lerp(PLAIN, red * 0.7);
+      this.guestFace.intensity *= 1 + red * 1.6;
       this.front.color.lerp(PLAIN, red * 0.8);
       this.sun.intensity *= 1 - red * 0.8;
       this.scene.environmentIntensity *= 1 - red * 0.45;
     }
     this.renderer.toneMappingExposure = mix(day.exposure, night.exposure) * (1 - dim);
+  }
+
+  /** Shadows only need depth, so the colour half of their picture is as small as it can be. */
+  static leanShadow(light: DirectionalLight) {
+    const { x, y } = light.shadow.mapSize, map = new WebGLRenderTarget(x, y, { format: RedFormat, generateMipmaps: false });
+    const depth = (map.depthTexture = new DepthTexture(x, y, UnsignedShortType));
+    depth.compareFunction = LessEqualCompare;
+    depth.minFilter = depth.magFilter = LinearFilter;
+    light.shadow.map = map;
+    light.shadow.camera.updateProjectionMatrix();
   }
 
   /** Swaps the painted reflections for real pictures of the empty lift and lobby. */
@@ -89,19 +103,23 @@ export class LightRig {
     const shoot = (from: readonly number[]) => {
       camera.position.fromArray(from);
       camera.update(this.renderer, this.scene);
-      return gen.fromCubemap(target.texture).texture;
+      return gen.fromCubemap(target.texture);
     };
     const taken = (['day', 'night'] as const).map((light) => {
       dress(light);
+      let around: WebGLRenderTarget | undefined;
       // Lit by a picture of itself, the lobby gets the soft bounced light of the concept art. Twice, for a second bounce.
       for (let bounce = 0; bounce < 2; bounce++) {
-        const around = shoot(FINISH.lobbyCentre);
-        for (const m of lobby[light]) { m.envMap = around; m.envMapIntensity = FINISH.bounce[light]; m.needsUpdate = true; }
+        const first = around;
+        around = shoot(FINISH.lobbyCentre);
+        for (const m of lobby[light]) { m.envMap = around.texture; m.envMapIntensity = FINISH.bounce[light]; m.needsUpdate = true; }
+        first?.dispose();
       }
       return shoot(FINISH.room.centre);
     });
-    this.env.day = taken[0];
-    this.env.night = taken[1];
+    for (const painted of this.painted.splice(0)) painted.dispose();
+    this.env.day = taken[0].texture;
+    this.env.night = taken[1].texture;
     gen.dispose();
     target.dispose();
   }
@@ -122,8 +140,9 @@ export class LightRig {
     for (const x of [-1.6, 0, 1.6]) panel(1.4, 2, E.window, x, 0.4, -5.9);
     panel(1.4, 1.4, E.lamp, 0, 1.95, 1.5, Math.PI / 2);
     const gen = new PMREMGenerator(this.renderer);
-    const tex = gen.fromScene(room, 0.02).texture;
+    const made = gen.fromScene(room, 0.02);
     gen.dispose();
-    return tex;
+    this.painted.push(made);
+    return made.texture;
   }
 }

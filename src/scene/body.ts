@@ -21,8 +21,11 @@ export interface Motion {
   /** 0 to 1: arms up and cheering, and arms out and quarrelling. */
   cheer: number;
   quarrel: number;
+  /** 0 to 1: holding on to the gate, and looking down at what is leaving. */
+  grip: number;
+  gaze: number;
 }
-export const STILL: Motion = { walked: 0, stride: 0.3, heading: [0, 1], walking: 0, brace: 0, cheer: 0, quarrel: 0 };
+export const STILL: Motion = { walked: 0, stride: 0.3, heading: [0, 1], walking: 0, brace: 0, cheer: 0, quarrel: 0, grip: 0, gaze: 0 };
 
 const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1), turn = new Quaternion();
 
@@ -64,9 +67,14 @@ export class Body {
 
     const lean = manner.lean + w * (0.03 + m.stride * 0.09) + m.quarrel * 0.16 + m.brace * 0.8;
     b.chest.rotation.set(lean + breath * 0.012 - m.cheer * 0.1, w * swing * (0.13 + manner.swing * 0.06), shift * 0.02 + w * swing * 0.025);
+    // Sobbing, with the forehead almost on the bars.
+    if (m.grip) b.chest.rotation.x += m.grip * (0.1 + 0.035 * Math.sin(t * 11) * (0.5 + 0.5 * Math.sin(t * 2.3)));
     // The head stays level while the body works, so the face is easy to read.
     const glance = Math.sin(t * 0.37) * Math.sin(t * 0.83);
     b.head.rotation.set(manner.nod - lean * 0.85 + breath * 0.008 - w * beat * 0.02, -w * swing * 0.09 + glance * 0.1 * (1 - w), manner.tilt * Math.sin(t * 0.6) - shift * 0.015 + w * swing * 0.03);
+
+    b.head.rotation.x += m.gaze * 0.42 - m.grip * 0.06;
+    b.head.rotation.z += m.grip * 0.09 * Math.sin(t * 2.7);
 
     for (const s of SIDES) {
       const out = s === 'L' ? 1 : -1, p = (((cycle + (s === 'L' ? 0 : 0.5)) % 1) + 1) % 1;
@@ -88,7 +96,12 @@ export class Body {
       this.limb(`hand${s}`, out, -0.1 - bend * 0.12, -0.05);
     }
 
-    this.fists?.(m.quarrel);
+    if (m.grip) for (const s of SIDES) {
+      const out = s === 'L' ? 1 : -1, { up, aside, elbow } = BODY.grip;
+      this.limb(`arm${s}`, out, lerp(-0.2, up, m.grip), lerp(BODY.clear, aside, m.grip));
+      this.limb(`elbow${s}`, out, lerp(-0.3, elbow, m.grip), -0.12 * m.grip);
+    }
+    this.fists?.(Math.max(m.quarrel, m.grip));
     const blink = w || m.quarrel ? 1 : 1 - 0.92 * Math.max(0, 1 - Math.abs(((t + offset * 3) % BODY.blinkEvery) - 0.09) / 0.09);
     b.eyeL.scale.y = b.eyeR.scale.y = blink;
   }

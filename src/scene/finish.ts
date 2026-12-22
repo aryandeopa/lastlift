@@ -1,6 +1,6 @@
 import {
-  HalfFloatType, LinearMipmapLinearFilter, Matrix4, MeshStandardMaterial, Object3D, PerspectiveCamera, Plane, Scene,
-  ShaderChunk, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
+  LinearMipmapLinearFilter, Matrix4, MeshStandardMaterial, Object3D, PerspectiveCamera, Plane, RGBFormat, Scene,
+  ShaderChunk, UnsignedInt101111Type, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -22,7 +22,8 @@ export class Finish {
     const read = 'vec4 texel = clamp( texture2D( tDiffuse, vUv ), 0.0, 65504.0 ); // clamp to the half float range to prevent NaN, negative and infinite values from propagating';
     if (!bright.fragmentShader.includes(read)) throw new Error('three.js bloom shader moved');
     bright.fragmentShader = bright.fragmentShader.replace(read, `${read}\n texel.rgb = min( texel.rgb, vec3( ${FINISH.bloom.most.toFixed(1)} ) );`);
-    const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: FINISH.samples, depthTexture: BouncePass.depth() });
+    // Three packed floats take half the memory of four half floats, and nothing here needs alpha.
+    const target = new WebGLRenderTarget(4, 4, { format: RGBFormat, type: UnsignedInt101111Type, samples: FINISH.samples, depthTexture: BouncePass.depth() });
     this.composer = new EffectComposer(renderer, target);
     // Only the scene itself has edges to smooth. The pass after it writes a finished picture.
     this.composer.renderTarget1.samples = 0;
@@ -59,7 +60,7 @@ export class Finish {
  */
 export class Mirror {
   private target = new WebGLRenderTarget(4, 4, {
-    type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, samples: 0,
+    format: RGBFormat, type: UnsignedInt101111Type, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, samples: 0,
   });
   private camera = new PerspectiveCamera();
   private matrix = new Matrix4();

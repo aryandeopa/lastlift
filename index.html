@@ -39,9 +39,14 @@
 
     <section id="title" hidden>
       <h1 class="unseen">Last Lift</h1>
-      <button type="button" id="start" class="plain" data-first>Start shift</button>
-      <button type="button" id="replay" class="text" hidden>Watch the story</button>
-      <button type="button" class="text research-only" data-open-results hidden>Results</button>
+      <div class="board">
+        <button type="button" id="start" class="plain" data-first>Start shift</button>
+        <div class="pair">
+          <button type="button" id="replay" class="quiet" hidden>Story</button>
+          <button type="button" id="title-settings" class="quiet">Settings</button>
+          <button type="button" class="quiet research-only" data-open-results hidden>Results</button>
+        </div>
+      </div>
     </section>
     <section id="pause" class="cover" hidden>
       <div class="panel">

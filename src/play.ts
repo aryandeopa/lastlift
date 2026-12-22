@@ -1,5 +1,5 @@
 import type { Sound } from './audio/sound';
-import { IDLE_TURNS, LESSON_FLOORS, LESSONS, Light, MOTION, PLACE, ROW, TIMING, TOO_SLOW, TRAVEL } from './config';
+import { IDLE_TURNS, LESSON_FLOORS, LESSONS, Light, MOTION, PLACE, ROW, REASONS, TIMING, TRAVEL } from './config';
 import type { InputType, TurnResult } from './data/record';
 import { between, Rng } from './game/random';
 import type { Answer } from './game/rules';
@@ -17,7 +17,7 @@ const smooth = (t: number) => { const c = clamp(t); return c * c * (3 - 2 * c); 
 const nightness = (light: Light) => (light === 'night' ? 1 : 0);
 const cheerful = (c: Character): CharacterModel =>
   c.kind === 'mutant' ? 'Mutant_happy' : c.model.includes('_man_') ? 'Human_man_happy' : 'Human_woman_happy';
-const frightened = (c: Character) => c.model.replace(/_[a-z]+$/, '_scared') as CharacterModel;
+const looking = (c: Character, mood: 'scared' | 'sad') => c.model.replace(/_[a-z]+$/, `_${mood}`) as CharacterModel;
 /** What went wrong decides what is shown: a row in the lift, a guest shut out, or a guest caught in the gate. */
 type Blunder = 'row' | 'shutOut' | 'tooSlow';
 
@@ -49,7 +49,7 @@ export class Play {
   phase: Phase = 'boarding';
   /**
    * Set on the frame the guest sets off, as the gate opens on them. Every reaction time counts from here.
-   * If someone gets off first, they can be seen a little earlier, which `previewTime` records.
+   * They can be seen through the brass before that, and `previewTime` records for how long.
    */
   guestShownAt = 0;
   paused = false;
@@ -85,7 +85,7 @@ export class Play {
 
   constructor(
     private stage: Stage, readonly shift: Shift, private rng: Rng,
-    private sound: Sound, private settings: { readonly calm: boolean }, private events: PlayEvents,
+    private sound: Sound, private settings: { readonly calm: boolean; readonly taught: boolean }, private events: PlayEvents,
   ) {
     this.board(performance.now());
   }
@@ -118,7 +118,7 @@ export class Play {
     this.skipped += realNow - this.pausedAt;
     this.lastFrame = 0;
     this.discardTurn(this.pausedAt - (this.skipped - (realNow - this.pausedAt)));
-    if (this.phase === 'riding') this.sound.riding(true);
+    if (this.phase === 'riding' || (this.phase === 'mistake' && this.blunder === 'shutOut' && this.shown >= 2)) this.sound.riding(true);
   }
 
   update(realNow: number) {
@@ -184,7 +184,7 @@ export class Play {
     for (const which of ['letIn', 'shut'] as const) {
       s.setButton(which, this.pressed?.which === which ? 1 - smooth((now - this.pressed.at) / 260) : 0);
     }
-    if (this.phase !== 'riding') this.settle(now);
+    if (this.phase !== 'riding' && !(this.phase === 'mistake' && this.blunder === 'shutOut')) this.settle(now);
     for (const a of this.everyone()) a.update(now);
   }
 
@@ -223,13 +223,15 @@ export class Play {
     this.clearStage();
     this.passenger = new Actor(this.stage, this.ride.turn.passenger, this.stage.passengerSpot, PLACE.passenger.rotY);
     this.prepareGuest();
+    this.showGuest(now, 0);
     this.landedAt = -Infinity;
     this.cueFrom = now;
     this.stage.arrive(this.ride.turn.light);
     this.stage.blendLight(nightness(this.ride.turn.light));
     this.sound.ambience(this.ride.turn.light);
     this.stage.setDoors(0);
-    const line = LESSONS[this.ride.number];
+    // Only for those who skipped the guided tries. Everyone else goes straight into the game.
+    const line = this.settings.taught ? undefined : LESSONS[this.ride.number];
     this.events.lesson(line ?? null);
     this.enter('boarding', now, line ? TIMING.readLine : TIMING.settle);
   }
@@ -242,16 +244,24 @@ export class Play {
     this.guest?.remove();
     const [x, y] = PLACE.guestEnd;
     this.guest = new Actor(this.stage, this.ride.turn.guest, [x, y, this.stage.guestStartZ], 0);
-    // Who it is stays a surprise until the gate opens.
+    // On the next floor, so not in sight until that comes up from below.
     this.guest.root.visible = false;
     // Their place depends on the screen's shape, which may have changed since they took it.
     this.passenger.stand(this.stage.passengerSpot, PLACE.passenger.rotY);
   }
 
+  /** They can be seen through the open brass from the moment their floor is, `up` metres above the lift's. */
+  private showGuest(now: number, up: number) {
+    if (!this.guest) return;
+    if (!this.guest.root.visible) this.seenFrom = now;
+    this.guest.root.visible = true;
+    this.guest.root.position.y = up;
+  }
+
   /** If someone was let in on the last floor, the earlier passenger walks out now. */
   private openDoors(now: number) {
-    this.gateFrom = this.seenFrom = now;
-    if (this.guest) this.guest.root.visible = true;
+    this.gateFrom = now;
+    this.showGuest(now, 0);
     this.sound.ding();
     this.sound.doors(true);
     if (this.ride.index >= LESSON_FLOORS) this.events.lesson(null);
@@ -318,14 +328,9 @@ export class Play {
       this.blunder = given === 'letIn' ? 'row' : given === 'shut' ? 'shutOut' : 'tooSlow';
       this.shown = 0;
       const scene = {
-        row: TIMING.stepIn + TIMING.doorsClose + TIMING.row, shutOut: TIMING.mistake, tooSlow: TIMING.squish.lasts,
+        row: TIMING.stepIn + TIMING.doorsClose + TIMING.row, shutOut: TIMING.shutOut.lasts, tooSlow: TIMING.squish.lasts,
       }[this.blunder];
       if (this.blunder === 'row') guest.walk(PLACE.rider.pos, PLACE.rider.rotY, at, TIMING.stepIn);
-      if (this.blunder === 'shutOut') {
-        this.sound.shake();
-        const { x, z } = guest.root.position;
-        if (z > PLACE.behindDoorsZ) guest.walk([x, 0, PLACE.behindDoorsZ], 0, at, 140);
-      }
       return this.enter('mistake', at, scene + TIMING.mistakeFade);
     }
     if (outcome.lifeGained) this.sound.bonus();
@@ -342,6 +347,13 @@ export class Play {
     this.enter('shut', at, TIMING.result);
   }
 
+  /** Says which rule was broken. Only the rule that counts in this light is ever mentioned. */
+  private reason() {
+    const { light, passenger, guest } = this.ride.turn, day = light === 'day';
+    if (this.blunder === 'row') return day ? REASONS.clash(passenger.mood, guest.mood) : REASONS.feud;
+    return day ? REASONS.sameMood(guest.mood) : REASONS.sameKind(guest.kind);
+  }
+
   /** Runs a step of the scene the first time its moment comes. */
   private once(step: number, act: () => void) {
     if (this.shown >= step) return;
@@ -354,13 +366,12 @@ export class Play {
     if (ms <= scene) {
       if (this.blunder === 'row') this.showRow(now, ms);
       else if (this.blunder === 'tooSlow') this.showSquish(now, ms);
-      else {
-        this.stage.setDoors(this.gateWas * (1 - smooth(ms / 300)));
-        this.rattle(now, ms, TIMING.mistake, 0);
-      }
+      else this.showShutOut(now, ms);
       return;
     }
     this.stage.setShake(0);
+    this.stage.setBob(0);
+    this.sound.riding(false);
     if (this.shift.over) {
       this.enter('over', now, Infinity);
       this.events.warn(null);
@@ -371,6 +382,7 @@ export class Play {
     this.stage.setAlarm(0, 0);
     this.stage.setRow(0);
     this.events.closeUp(false);
+    this.events.moving(false);
     this.events.warn(null);
     this.ride.restart();
     this.board(now);
@@ -399,6 +411,7 @@ export class Play {
     this.once(2, () => {
       const { turn } = PLACE.fight, [left, right] = s.rowSpots;
       this.events.closeUp(true);
+      this.events.warn(this.reason());
       this.passenger = enrage(s, this.passenger, left, turn, now);
       this.guest = enrage(s, this.guest!, right, -turn, now);
       this.sound.shake();
@@ -408,16 +421,51 @@ export class Play {
     this.rattle(now, since, row, ROW.red * near, ROW.shake);
   }
 
+  /** The right guest left behind: they grab the bars of the gate, and the lift sinks away from them in red light. */
+  private showShutOut(now: number, ms: number) {
+    const s = this.stage, { calm } = this.settings, { reach, leaves, lasts } = TIMING.shutOut, { light } = this.ride.turn;
+    this.once(1, () => {
+      const old = this.guest!, { x, z } = old.root.position;
+      this.guest = new Actor(s, old.character, [x, 0, z], 0, looking(old.character, 'sad'));
+      old.remove();
+      const [, , near] = PLACE.clinging;
+      // Close by already, they only have to straighten up.
+      this.guest.walk(PLACE.clinging, 0, now, Math.max(150, Math.min(1, Math.abs(near - z) / 1.6) * reach));
+      this.sound.doors(false);
+      this.sound.shake();
+      this.events.closeUp(true);
+      this.events.warn(this.reason());
+    });
+    const guest = this.guest!, gone = clamp((ms - leaves) / (lasts - leaves));
+    s.setDoors(this.gateWas * (1 - smooth(ms / TIMING.doorsClose)));
+    this.rattle(now, ms, TIMING.mistake, smooth(ms / 350));
+    guest.cling(smooth((ms - reach * 0.7) / 260) * (1 - 0.35 * smooth(gone * 2.5)), smooth(gone * 1.8));
+    if (ms < leaves) return;
+    this.once(2, () => {
+      this.sound.passFloor();
+      this.sound.riding(true);
+      this.sound.despair();
+      this.events.moving(true);
+    });
+    // Only as far as the bare wall below their floor.
+    const eased = gone * gone * (2 - gone);
+    if (calm) s.fadeAcross(gone * 0.5, light, light);
+    else {
+      guest.root.position.y = s.descend((eased * TRAVEL.swapAt * 0.98) / TRAVEL.floorHeight, light, light).up;
+      s.setBob(TRAVEL.lift * Math.sin(Math.PI * gone) + TRAVEL.rattle * gone * Math.sin(ms / 23));
+    }
+  }
+
   /** Nobody chose: the gate closes on the guest, who comes out thin, surprised and perfectly fine. */
   private showSquish(now: number, ms: number) {
     const s = this.stage, { calm } = this.settings, { into, shutBy, popAt, outBy, lasts } = TIMING.squish, { pos, thin, gap, out } = PLACE.caught;
     this.once(1, () => {
       const old = this.guest!, { x, z } = old.root.position;
-      this.guest = new Actor(s, old.character, [x, 0, z], 0, frightened(old.character));
+      this.guest = new Actor(s, old.character, [x, 0, z], 0, looking(old.character, 'scared'));
       old.remove();
       this.guest.walk(pos, 0, now, into);
       this.sound.doors(false);
-      this.events.warn(TOO_SLOW);
+      this.events.warn(REASONS.tooSlow);
     });
     const guest = this.guest!, least = calm ? 0.7 : thin, held = calm ? 0.27 : gap;
     if (ms < popAt) {
@@ -467,6 +515,7 @@ export class Play {
     } else {
       this.leftBehind?.remove();
       this.leftBehind = undefined;
+      this.showGuest(now, up);
     }
 
     // The light turns as the wall goes past, in the middle of the ride.

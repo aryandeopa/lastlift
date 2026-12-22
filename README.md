@@ -62,6 +62,7 @@ Everything you can tune is in `src/config.ts`. Save the file while `npm run dev`
 | Haze, mist and dust | `AIR` |
 | Traced light, sunbeams, bloom, reflections, lacquered wood | `FINISH` |
 | Picture quality on slow devices | `QUALITY` |
+| Simpler shapes for far things, and what counts as out of view | `FAR` |
 
 Run `npm test` afterwards. Some tests check the numbers from the design, so they fail on purpose when you change those numbers. Update the test if the change is intended.
 
@@ -100,14 +101,15 @@ Chosen while building:
 - A third turn in a row with no press is dropped, and the game asks "Still there?". Otherwise it would always end the shift first.
 - Pausing throws the current guest away and a new one comes, so pausing to think does not help.
 - New emotions join one ride at a time: happy and sad first, angry from ride 4, sleepy from ride 5, scared from ride 6. The brief had only angry, from ride 6. Posture always says the same as the face.
-- The next guest is already standing in the lobby as the lift arrives, hidden by the plate in the middle of the gate, and sets off as the gate opens. The brief had them appear 300 to 800 ms later. To keep the light in view for long enough first, rides between floors last 900 to 1,500 ms.
+- The next guest is already standing in the lobby as the lift arrives, seen through the open brass of the gate, and sets off as the gate opens. The brief had them appear 300 to 800 ms later. To keep the light in view for long enough first, rides between floors last 900 to 1,500 ms.
 - After a Let in, the next guest waits 780 ms while the earlier passenger gets off.
-- The first shift opens with a short story and one untimed try at each rule. It can be skipped, and watched again from the title. Nothing in it is scored or saved.
-- A mistake is shown for what it was. Let the wrong guest in and the gate shuts, the camera tilts in close while the lights dip twice, the view shakes, and the two square up in a red glare with sparks, by day as well as by night. With "Reduce flicker and motion" on, the camera and lights hold still. Miss the time and the gate squeezes the guest like a cartoon, with a line saying why. Shut out the right guest and there is a short shake. These run 0.8 to 3 seconds instead of the 400 ms in the brief. There are never more than two soft dips.
+- The first shift opens with a short story and one untimed try at each rule. It can be skipped, and watched again from the title. Nothing in it is scored or saved. Finish it and the rides give no more tips. Skip it and the first two rides each show their rule in one line.
+- A mistake is shown for what it was. Let the wrong guest in and the gate shuts, the camera tilts in close while the lights dip twice, the view shakes, and the two square up in a red glare with sparks, by day as well as by night. With "Reduce flicker and motion" on, the camera and lights hold still. Miss the time and the gate squeezes the guest like a cartoon, with a line saying why. Shut out the right guest and they hold on to the bars of the gate, crying, while the lights turn red and the lift sinks away. These run 0.8 to 3 seconds instead of the 400 ms in the brief. There are never more than two soft dips. A short sign gives the reason each time.
 - On phones in portrait, the camera is further back with a narrower view than the tested position. That makes the guest's face about 80 px tall.
+- Leaves, trunks and pots in the hotel and the lobbies are simplified by `scripts/lighten.mjs`. People on the main menu, in floor reflections and in shadows are drawn with about an eighth of their triangles. The parts of a lobby that cannot be seen through the doorway are left out, and so is anyone out of view.
 - Large, sharp screens are drawn slightly softer than their full resolution, because bloom and reflections would otherwise be too slow. Slow devices lose bloom, bounced light and haze first, then floor reflections and dust. The main menu is drawn sharper than a ride, and steps down by itself on slow devices.
 - "Ray tracing" here means rays traced in ordinary shaders: soft shadows and reflections of people in the lift's walls and floor, light bounced between nearby things, and sunbeams. Full ray tracing would be too slow for phones.
-- The doors are an open brass gate with a slipped crown, a bent bar and a brass sunburst that hides the next guest until it opens. Through the bars the old lobby, the shaft wall and the next lobby can be seen going past. In calm mode the view fades to dark and back instead.
+- The doors are an open brass gate, after the scrollwork lift gates of old ocean liners but much simpler: an arch, a few big scrolls and straight bars. Through it the old lobby, the shaft wall and the next lobby can be seen going past. In calm mode the view fades to dark and back instead.
 - The lift floor is midnight marble with inlaid brass fans, an ivory star and a few chips, not the checkered tiles in the lift model.
 - The interface follows the hotel (old brass and enamel, a little crooked and chipped, with Galindo and Caesar Dressing lettering) instead of the plain black and white in the brief. Lives are hotel key tags, and the score sits in a floor-counter plate at the top centre.
 - The characters and the hotel are rebuilt from the Blender file by `scripts/build-models.py`, with joined sleeves, rounded hands, new sleepy and scared faces, and a tidied but crooked roof sign. Run it on a copy of the file: `Blender -b copy.blend -P scripts/build-models.py -- <rebuilt>`. `Lift_shaft.glb` and `Mutant_slightly_sad.glb` are not used.
@@ -117,7 +119,7 @@ Chosen while building:
 Each answered turn is saved in the browser's IndexedDB on the player's own device. Export it as CSV, or delete it, from the Results page.
 
 - Reaction time runs from the frame in which the guest sets off, which is when buttons go live, to the input event's own timestamp. That is as the gate starts to open, or once the earlier passenger is out of the way. The screen shows that frame slightly later, usually by one or two refreshes, so compare times within a device and not between devices.
-- `cueTime` runs from the middle of the light change to that same frame. `previewTime` is how long the gate had been opening before it: 0 unless someone gets off first. Both are longer after a Let in, so compare turns with a similar `previewTime`.
+- `cueTime` runs from the middle of the light change to that same frame. `previewTime` is how long the guest could already be seen through the open brass of the gate before it. Both are longer after a Let in, so compare turns with a similar `previewTime`. Players can start deciding during it, so reaction times are not the whole time taken to decide.
 - `worstFrame` is the longest gap between frames during the turn. Consider leaving out turns where it is high.
 - The figures leave out the first turn of a ride, turns after a mistake or pause, and times under 200 ms.
 - Switch cost uses mixed rides only. Each direction is compared with repeat turns in the light it switches to.

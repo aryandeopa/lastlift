@@ -6,6 +6,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import { isScenery, lighten } from './lighten.mjs';
 import { isCharacter, rig } from './rig.mjs';
 
 const [, , from, rebuilt] = process.argv;
@@ -24,6 +25,7 @@ let before = 0, after = 0;
 for (const { name, folder } of [...plain, ...better]) {
   const doc = await io.read(join(folder, name));
   if (isCharacter(name)) rig(doc);
+  if (isScenery(name)) await lighten(doc, name);
   await doc.transform(dedup(), weld(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeNormal: 10 }));
   await io.write(join(to, name), doc);
   const a = (await stat(join(folder, name))).size, b = (await stat(join(to, name))).size;

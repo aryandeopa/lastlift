@@ -111,7 +111,8 @@ export class Story {
       this.set('day', person('Human_man', 'happy'));
     });
     let guest = this.lobby(person('Mutant', 'happy', COLORS.hoodies[1]));
-    await this.read('By day, only moods matter. Horns or hair, good company feels the same.');
+    await this.read('It’s a tight squeeze in here, and moods are catching.');
+    await this.read('By day, two different moods wind each other up until someone snaps. Matching moods keep the peace.');
     await this.open(guest);
     await this.ask('Both are happy. Let them in.', 'letIn', guest);
     guest = await this.ride('day', person('Mutant', 'sad'));
@@ -130,7 +131,7 @@ export class Story {
     // By night.
     await this.dark(() => this.set('night', person('Mutant', 'happy', COLORS.hoodies[1])));
     guest = this.lobby(person('Mutant', 'sad'));
-    await this.read('So at night, moods don’t matter. Keep each kind with its own.');
+    await this.read('That old grudge drowns out any mood. At night, keep each kind with its own.');
     await this.open(guest);
     await this.ask('Both are mutants. Let them in.', 'letIn', guest);
     guest = await this.ride('night', person('Human_man', 'sad'));
@@ -205,14 +206,11 @@ export class Story {
   private lobby(c: Character) {
     const [x, y] = PLACE.guestEnd;
     const guest = this.add(c, [x, y, this.stage.guestStartZ], 0);
-    // Hidden until the gate opens, as in the game.
-    guest.root.visible = false;
     return guest;
   }
 
   /** The gate opens and the guest walks up to it. With `leaving`, the earlier passenger gets off first. */
   private async open(guest: Actor, leaving = false) {
-    guest.root.visible = true;
     this.sound.ding();
     this.sound.doors(true);
     void this.during(TIMING.doorsOpen, (t) => this.stage.setDoors(smooth(t)));
@@ -267,6 +265,7 @@ export class Story {
   private async ride(to: Light, next: Character, behind?: Actor) {
     await this.shutGate();
     const from = this.light, { calm } = this.settings, guest = this.lobby(next);
+    guest.root.visible = false;
     this.sound.passFloor();
     this.sound.riding(true);
     if (to !== from) { this.sound.lightChange(to); this.sound.ambience(to); }
@@ -274,11 +273,14 @@ export class Story {
       const { old, up } = calm ? this.stage.fadeAcross(t, from, to) : this.stage.descend(smooth(t), from, to);
       if (old) { if (behind) behind.root.position.y = up; } else {
         this.drop(behind);
+        guest.root.visible = true;
+        guest.root.position.y = up;
       }
       this.stage.blendLight(nightness(from) + (nightness(to) - nightness(from)) * smooth((t - 0.2) / 0.6));
       if (!calm) this.stage.setBob(Math.sin(2 * Math.PI * t) * (t < 0.5 ? TRAVEL.lift : TRAVEL.land));
     });
     this.light = to;
+    guest.root.position.y = 0;
     this.stage.setBob(0);
     this.stage.arrive(to);
     this.sound.riding(false);

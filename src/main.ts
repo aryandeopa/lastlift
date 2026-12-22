@@ -55,6 +55,7 @@ function startRide(shift: Shift) {
   play?.dispose();
   endStory();
   stage.setMenu(false);
+  title.sleep();
   show(null);
   showHud(true);
   drawHud(shift);
@@ -93,7 +94,7 @@ function startStory() {
       for (const b of document.querySelectorAll<HTMLElement>('[data-answer]')) b.classList.toggle('hint', b.dataset.answer === hint);
     },
     blackout,
-    done: () => void behindBlackout(() => startRide(new Shift(firstRide, rng))),
+    done: () => { settings.taught = true; void behindBlackout(() => startRide(new Shift(firstRide, rng))); },
   });
   if (import.meta.env.DEV) Object.assign(window, { story, stage });
 }
@@ -161,8 +162,11 @@ click('over-quit', () => void behindBlackout(toTitle));
 click('quit', () => { sound.wake(); void behindBlackout(toTitle); });
 click('pause-button', () => openPause());
 click('resume', closePause);
-click('open-settings', () => show('settings'));
-click('close-settings', () => show('pause'));
+let settingsFrom: 'pause' | 'title' = 'pause';
+const openSettings = (from: typeof settingsFrom) => { settingsFrom = from; show('settings'); };
+click('open-settings', () => openSettings('pause'));
+click('title-settings', () => openSettings('title'));
+click('close-settings', () => show(settingsFrom));
 click('mute-button', () => { settings.muted = !settings.muted; applySettings(); });
 el('set-sound').addEventListener('change', (e) => { settings.muted = !(e.target as HTMLInputElement).checked; applySettings(); });
 el('set-calm').addEventListener('change', (e) => { settings.calm = (e.target as HTMLInputElement).checked; applySettings(); });
@@ -179,7 +183,7 @@ for (const button of document.querySelectorAll<HTMLElement>('[data-open-results]
 listen(stage, (which, at, input) => (story ? story.press(which) : play?.press(which, at, input)), () => (story ? !story.paused : !!play && !play.paused && !play.finished));
 addEventListener('keydown', (e) => {
   if (e.code !== 'Escape' || e.repeat || changing) return;
-  if (!el('settings').hidden) show('pause');
+  if (!el('settings').hidden) show(settingsFrom);
   else if (!el('pause').hidden) closePause();
   else openPause();
 });
