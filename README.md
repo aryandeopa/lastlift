@@ -59,8 +59,8 @@ Everything you can tune is in `src/config.ts`. Save the file while `npm run dev`
 | How the lift travels between floors, its gate and its marble floor | `TRAVEL` |
 | How people walk, stand and gesture in each mood | `BODY` |
 | Pace of the story opening | `STORY` |
-| Haze, mist and dust | `AIR` |
-| Traced light, sunbeams, bloom, reflections, lacquered wood | `FINISH` |
+| Haze and mist | `AIR` |
+| Traced light, bloom, reflections, lacquered wood | `FINISH` |
 | Picture quality on slow devices | `QUALITY` |
 | Simpler shapes for far things, and what counts as out of view | `FAR` |
 
@@ -88,6 +88,7 @@ tests/               unit tests
 From the brief:
 
 - The ground floor is hidden and random, between 12 and 18 floors from ride 3. It is not endless.
+- Day and night mix from the first ride, where the brief had a ride of each first. The light changes once or twice in ride 1, twice in ride 2, and more often in each ride up to the sixth.
 - A mistake restarts the same ride.
 - After losing all lives, "Try again" restarts that ride with three lives.
 - Walk time never goes below 900 ms. This needs testing with real players.
@@ -103,12 +104,12 @@ Chosen while building:
 - New emotions join one ride at a time: happy and sad first, angry from ride 4, sleepy from ride 5, scared from ride 6. The brief had only angry, from ride 6. Posture always says the same as the face.
 - The next guest is already standing in the lobby as the lift arrives, seen through the open brass of the gate, and sets off as the gate opens. The brief had them appear 300 to 800 ms later. To keep the light in view for long enough first, rides between floors last 900 to 1,500 ms.
 - After a Let in, the next guest waits 780 ms while the earlier passenger gets off.
-- The first shift opens with a short story and one untimed try at each rule. It can be skipped, and watched again from the title. Nothing in it is scored or saved. Finish it and the rides give no more tips. Skip it and the first two rides each show their rule in one line.
+- The first shift opens with a short story and one untimed try at each rule. It can be skipped, and watched again from the title. Nothing in it is scored or saved. Finish it and the rides give no more tips. Skip it and the first ride shows the rule for each floor in one line.
 - A mistake is shown for what it was. Let the wrong guest in and the gate shuts, the camera tilts in close while the lights dip twice, the view shakes, and the two square up in a red glare with sparks, by day as well as by night. With "Reduce flicker and motion" on, the camera and lights hold still. Miss the time and the gate squeezes the guest like a cartoon, with a line saying why. Shut out the right guest and they hold on to the bars of the gate, crying, while the lights turn red and the lift sinks away. These run 0.8 to 3 seconds instead of the 400 ms in the brief. There are never more than two soft dips. A short sign gives the reason each time.
 - On phones in portrait, the camera is further back with a narrower view than the tested position. That makes the guest's face about 80 px tall.
 - Leaves, trunks and pots in the hotel and the lobbies are simplified by `scripts/lighten.mjs`. People on the main menu, in floor reflections and in shadows are drawn with about an eighth of their triangles. The parts of a lobby that cannot be seen through the doorway are left out, and so is anyone out of view.
-- Large, sharp screens are drawn slightly softer than their full resolution, because bloom and reflections would otherwise be too slow. Slow devices lose bloom, bounced light and haze first, then floor reflections and dust. The main menu is drawn sharper than a ride, and steps down by itself on slow devices.
-- "Ray tracing" here means rays traced in ordinary shaders: soft shadows and reflections of people in the lift's walls and floor, light bounced between nearby things, and sunbeams. Full ray tracing would be too slow for phones.
+- Large, sharp screens are drawn slightly softer than their full resolution, because bloom and reflections would otherwise be too slow. Slow devices lose bloom and bounced light first, then floor reflections. The main menu is drawn sharper than a ride, and steps down by itself on slow devices.
+- "Ray tracing" here means rays traced in ordinary shaders: soft shadows and reflections of people in the lift's walls and floor, and light bounced between nearby things. The haze is only a few still, see-through sheets hung in the lobby. Nothing in it moves or is worked out live. Full ray tracing would be too slow for phones.
 - The doors are an open brass gate, after the scrollwork lift gates of old ocean liners but much simpler: an arch, a few big scrolls and straight bars. Through it the old lobby, the shaft wall and the next lobby can be seen going past. In calm mode the view fades to dark and back instead.
 - The lift floor is midnight marble with inlaid brass fans, an ivory star and a few chips, not the checkered tiles in the lift model.
 - The interface follows the hotel (old brass and enamel, a little crooked and chipped, with Galindo and Caesar Dressing lettering) instead of the plain black and white in the brief. Lives are hotel key tags, and the score sits in a floor-counter plate at the top centre.
@@ -122,6 +123,6 @@ Each answered turn is saved in the browser's IndexedDB on the player's own devic
 - `cueTime` runs from the middle of the light change to that same frame. `previewTime` is how long the guest could already be seen through the open brass of the gate before it. Both are longer after a Let in, so compare turns with a similar `previewTime`. Players can start deciding during it, so reaction times are not the whole time taken to decide.
 - `worstFrame` is the longest gap between frames during the turn. Consider leaving out turns where it is high.
 - The figures leave out the first turn of a ride, turns after a mistake or pause, and times under 200 ms.
-- Switch cost uses mixed rides only. Each direction is compared with repeat turns in the light it switches to.
+- Switch cost uses ride 3 onwards. Each direction is compared with repeat turns in the light it switches to.
 
 This is an untested training idea. It does not treat, diagnose or improve any condition, and nothing in the game should say that it does.

@@ -31,7 +31,7 @@ export async function drawResults(session: string, close: () => void) {
         <tr><th>Switch cost, day to night</th><td>${cost(s.dayToNight)}</td></tr>
         <tr><th>Switch cost, night to day</th><td>${cost(s.nightToDay)}</td></tr>
       </table>
-      <p class="note">Leaves out the first turn of a ride, turns after a mistake or pause, and times under 200 ms. Switch cost uses mixed rides only. This is an untested training idea, and these figures say nothing about any condition.</p>
+      <p class="note">Leaves out the first turn of a ride, turns after a mistake or pause, and times under 200 ms. Switch cost uses ride 3 onwards. This is an untested training idea, and these figures say nothing about any condition.</p>
       <div class="actions">
         <button type="button" class="plain" id="export" ${shown.length ? '' : 'disabled'}>Export CSV</button>
         <button type="button" class="quiet" id="wipe" ${turns.length ? '' : 'disabled'}>Delete all results</button>

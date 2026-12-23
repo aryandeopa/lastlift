@@ -1,12 +1,11 @@
 import {
-  Color, DepthTexture, DirectionalLight, Group, HalfFloatType, Matrix4, Mesh, MeshStandardMaterial, NearestFilter, PerspectiveCamera, ShaderMaterial, Vector2,
+  DepthTexture, Group, HalfFloatType, Matrix4, Mesh, MeshStandardMaterial, NearestFilter, PerspectiveCamera, ShaderMaterial, Vector2,
   Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
-import { AIR, FINISH, LIGHTS } from '../config';
-import { Air, wisps } from './air';
+import { FINISH, LIGHTS } from '../config';
 
-const T = FINISH.trace, B = FINISH.beams;
+const T = FINISH.trace;
 const v = (a: readonly number[]) => `vec3( ${a.map((n) => n.toFixed(3)).join(', ')} )`;
 
 /**
@@ -166,36 +165,11 @@ export class BouncePass extends Pass {
   private texel = new Vector2();
   private quad = new FullScreenQuad();
   camera = new PerspectiveCamera();
-  /** The light whose beams show in the air, and how thick that air is. */
-  sun: DirectionalLight | null = null;
-  haze = 0;
-  /** Colour and strength of the ceiling lamp. */
-  readonly lamp = new Vector3();
-  /** Haze and mist with a glow of their own. */
-  readonly air = new Air();
   private shared = { depth: { value: null as unknown }, unproject: { value: new Matrix4() } };
   private look = new ShaderMaterial({
-    uniforms: { ...this.shared, picture: { value: null }, project: { value: new Vector2() },
-      sunMap: { value: null as unknown }, toSun: { value: new Matrix4() }, beam: { value: new Color() },
-      wisp: { value: wisps() }, toWorld: { value: new Matrix4() }, glow: { value: new Vector3() }, lampGlow: { value: new Vector3() }, low: { value: 0 }, time: { value: 0 } },
+    uniforms: { ...this.shared, picture: { value: null }, project: { value: new Vector2() } },
     vertexShader: VERTEX,
     fragmentShader: /* glsl */ `${SPACE}
-      uniform highp sampler2DShadow sunMap;
-      uniform mat4 toSun;
-      uniform vec3 beam;
-      uniform sampler2D wisp;
-      uniform mat4 toWorld;
-      uniform vec3 glow;
-      uniform vec3 lampGlow;
-      uniform float low;
-      uniform float time;
-      // How thick the haze is at a spot: slow wisps, gathered near the floor when it is mist.
-      float cloud( vec3 at ) {
-        vec2 a = at.xz * ${AIR.wisp} + vec2( at.y * 0.17 + time, time * 0.6 );
-        vec2 b = vec2( at.x + at.z * 0.6, at.y * 1.6 ) * ${(AIR.wisp * 1.9).toFixed(3)} + vec2( - time * 1.4, time * 0.5 );
-        float puff = textureLod( wisp, a, 0.0 ).r * textureLod( wisp, b, 0.0 ).r * 2.6;
-        return puff * mix( 1.0, exp( - max( at.y, 0.0 ) / ${AIR.mistTop} ) * 2.2, low );
-      }
       uniform sampler2D picture;
       uniform vec2 project;
       // A surface only passes on colours it has.
@@ -207,25 +181,7 @@ export class BouncePass extends Pass {
         vec3 d = p - place( vUv - vec2( 0.0, px.y ) ), u = place( vUv + vec2( 0.0, px.y ) ) - p;
         vec3 n = normalize( cross( abs( l.z ) < abs( r.z ) ? l : r, abs( d.z ) < abs( u.z ) ? d : u ) );
         float turn = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
-        // Walk through the air towards this pixel, asking at each step whether the sun gets there.
-        vec3 air = vec3( 0.0 );
-        if ( beam.r + beam.b > 0.0 ) {
-          vec3 stop = p * min( 1.0, ${B.reach.toFixed(1)} / length( p ) );
-          float lit = 0.0, haze = 0.0, cone = 0.0;
-          for ( int i = 0; i < ${B.steps}; i ++ ) {
-            vec4 spot = vec4( stop * ( float( i ) + turn ) / ${B.steps}.0, 1.0 ), at = toSun * spot;
-            vec3 here = ( toWorld * spot ).xyz;
-            float thick = cloud( here );
-            // Thinner close to the camera, so it sits round people and not over them.
-            haze += thick * smoothstep( 1.5, 5.0, - spot.z );
-            vec3 down = ${v(T.lamp)} - here;
-            float drop = length( down );
-            if ( here.z > 0.0 ) cone += smoothstep( 0.72, 0.95, down.y / drop ) / ( 0.4 + drop * drop ) * ( 0.5 + thick );
-            if ( all( greaterThan( at.xyz, vec3( 0.0 ) ) ) && all( lessThan( at.xyz, vec3( 1.0 ) ) ) ) lit += texture( sunMap, at.xyz ) * ( 0.55 + thick * 0.75 );
-          }
-          air = ( beam * lit + glow * haze + lampGlow * cone ) * length( stop ) / ${B.steps}.0;
-        }
-        if ( - p.z > ${T.far.toFixed(1)} ) { gl_FragColor = vec4( air, 1.0 ); return; }
+        if ( - p.z > ${T.far.toFixed(1)} ) { gl_FragColor = vec4( vec3( 0.0 ), 1.0 ); return; }
         vec2 size = project * ${T.radius.toFixed(3)} / - p.z * 0.5;
         float shut = 0.0;
         vec3 bounced = vec3( 0.0 );
@@ -239,7 +195,7 @@ export class BouncePass extends Pass {
           shut += up * near;
           bounced += min( textureLod( picture, at, 0.0 ).rgb, vec3( 2.5 ) ) * up * near;
         }
-        gl_FragColor = vec4( bounced * ( ${(T.bounce * 3).toFixed(3)} / ${T.rays}.0 ) * own( vUv ) + air, clamp( 1.0 - shut * ${(T.shade * 3).toFixed(3)} / ${T.rays}.0, 0.0, 1.0 ) );
+        gl_FragColor = vec4( bounced * ( ${(T.bounce * 3).toFixed(3)} / ${T.rays}.0 ) * own( vUv ), clamp( 1.0 - shut * ${(T.shade * 3).toFixed(3)} / ${T.rays}.0, 0.0, 1.0 ) );
       }`.replaceAll('saturate(', 'saturate01(').replace('varying vec2 vUv;', 'float saturate01( float x ) { return clamp( x, 0.0, 1.0 ); }\nvarying vec2 vUv;'),
   });
   private smooth = new ShaderMaterial({
@@ -299,19 +255,6 @@ export class BouncePass extends Pass {
     this.shared.unproject.value.copy(this.camera.projectionMatrixInverse);
     this.look.uniforms.picture.value = read.texture;
     this.look.uniforms.project.value.set(e[0], e[5]);
-    const { sunMap, toSun, beam } = this.look.uniforms, map = this.sun?.shadow.map?.depthTexture;
-    beam.value.setRGB(0, 0, 0);
-    if (this.sun && map && this.haze) {
-      sunMap.value = map;
-      toSun.value.multiplyMatrices(this.sun.shadow.matrix, this.camera.matrixWorld);
-      beam.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * this.haze);
-      const u = this.look.uniforms, { air } = this;
-      u.toWorld.value.copy(this.camera.matrixWorld);
-      u.glow.value.copy(air.warm).multiplyScalar(air.thick);
-      u.lampGlow.value.copy(this.lamp).multiplyScalar(AIR.cone);
-      u.low.value = air.low;
-      u.time.value = air.seconds * AIR.drift;
-    }
     draw(this.look, a);
     this.smooth.uniforms.found.value = a.texture;
     this.smooth.uniforms.along.value.set(this.texel.x, 0);

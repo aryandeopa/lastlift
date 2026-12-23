@@ -1,5 +1,5 @@
 import type { Sound } from './audio/sound';
-import { IDLE_TURNS, LESSON_FLOORS, LESSONS, Light, MOTION, PLACE, ROW, REASONS, TIMING, TRAVEL } from './config';
+import { IDLE_TURNS, LESSON_RIDES, LESSONS, Light, MOTION, PLACE, ROW, REASONS, TIMING, TRAVEL } from './config';
 import type { InputType, TurnResult } from './data/record';
 import { between, Rng } from './game/random';
 import type { Answer } from './game/rules';
@@ -231,9 +231,14 @@ export class Play {
     this.sound.ambience(this.ride.turn.light);
     this.stage.setDoors(0);
     // Only for those who skipped the guided tries. Everyone else goes straight into the game.
-    const line = this.settings.taught ? undefined : LESSONS[this.ride.number];
-    this.events.lesson(line ?? null);
-    this.enter('boarding', now, line ? TIMING.readLine : TIMING.settle);
+    this.enter('boarding', now, this.teach() ? TIMING.readLine : TIMING.settle);
+  }
+
+  /** Shows the rule for the floor ahead, if this player still needs it. */
+  private teach() {
+    const needed = !this.settings.taught && this.ride.number <= LESSON_RIDES && !this.ride.atGround;
+    this.events.lesson(needed ? LESSONS[this.nextLight()] : null);
+    return needed;
   }
 
   private nextLight(): Light {
@@ -264,7 +269,6 @@ export class Play {
     this.showGuest(now, 0);
     this.sound.ding();
     this.sound.doors(true);
-    if (this.ride.index >= LESSON_FLOORS) this.events.lesson(null);
     if (this.ride.atGround) {
       this.enter('opening', now, TIMING.doorsOpen);
       return this.gather(now);
@@ -495,6 +499,7 @@ export class Play {
     if (!this.ride.atGround) this.prepareGuest();
     this.rideFrom = this.stage.light > 0.5 ? 'night' : 'day';
     const next = this.nextLight();
+    this.teach();
     this.events.moving(true);
     this.sound.passFloor();
     if (next !== this.rideFrom) {

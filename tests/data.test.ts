@@ -36,7 +36,7 @@ describe('research figures', () => {
     ]);
     expect([s.recorded, s.used]).toEqual([6, 2]);
   });
-  it('keeps one-light rides out of switch cost but not out of accuracy', () => {
+  it('keeps the two learning rides out of switch cost but not out of accuracy', () => {
     const s = summarise([turn({ ride: 1, reactionTime: 300 }), turn({ ...sw, reactionTime: 900 }), turn({ reactionTime: 700 })]);
     expect(s.used).toBe(3);
     expect(s.overall).toEqual({ ms: 200, switchTurns: 1, repeatTurns: 1 });

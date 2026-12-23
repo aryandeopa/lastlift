@@ -23,7 +23,7 @@ export class Finish {
     if (!bright.fragmentShader.includes(read)) throw new Error('three.js bloom shader moved');
     bright.fragmentShader = bright.fragmentShader.replace(read, `${read}\n texel.rgb = min( texel.rgb, vec3( ${FINISH.bloom.most.toFixed(1)} ) );`);
     // Three packed floats take half the memory of four half floats, and nothing here needs alpha.
-    const target = new WebGLRenderTarget(4, 4, { format: RGBFormat, type: UnsignedInt101111Type, samples: FINISH.samples, depthTexture: BouncePass.depth() });
+    const target = new WebGLRenderTarget(4, 4, { format: RGBFormat, type: UnsignedInt101111Type, samples: devicePixelRatio >= 1.5 ? FINISH.samples.sharp : FINISH.samples.plain, depthTexture: BouncePass.depth() });
     this.composer = new EffectComposer(renderer, target);
     // Only the scene itself has edges to smooth. The pass after it writes a finished picture.
     this.composer.renderTarget1.samples = 0;

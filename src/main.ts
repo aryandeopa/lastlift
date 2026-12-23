@@ -139,7 +139,6 @@ function closePause() {
 function applySettings() {
   saveSettings(settings);
   document.body.classList.toggle('calm', settings.calm);
-  stage.calm = settings.calm;
   sound.setMuted(settings.muted);
   el('mute-button').setAttribute('aria-pressed', String(!settings.muted));
   el<HTMLInputElement>('set-sound').checked = !settings.muted;

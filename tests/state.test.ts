@@ -32,9 +32,10 @@ describe('points', () => {
     expect(median([900, 600, 700, 800])).toBe(750);
   });
   it('adds up over a ride and is never taken away', () => {
-    const s = shift(1); // Day only, six floors, all at the same speed.
+    const s = shift(1); // Six floors, all at the same speed.
+    const due = s.ride.turns.reduce((sum, t, i) => sum + (t.switched ? 15 : 10) * (i >= 4 ? 2 : 1), 0);
     for (let i = 0; i < 6; i++) right(s);
-    expect(s.score).toBe(4 * 10 + 2 * 20);
+    expect(s.score).toBe(due);
     s.nextRide();
     const before = s.score;
     wrong(s);

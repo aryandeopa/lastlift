@@ -81,11 +81,17 @@ describe('day and night', () => {
   it('marks a switch exactly when the light changes, never on the first floor', () => {
     for (const r of generate(4)) r.forEach((t, i) => expect(t.switched).toBe(i > 0 && t.light !== r[i - 1].light));
   });
-  it('stays day in ride 1 and night in ride 2', () => {
-    expect(generate(1).flat().every((t) => t.light === 'day')).toBe(true);
-    expect(generate(2).flat().every((t) => t.light === 'night')).toBe(true);
+  const changes = (r: Turn[]) => r.filter((t) => t.switched).length;
+  it.each([1, 2, 3, 6])('ride %i has at least two floors of each', (ride) => {
+    for (const r of generate(ride)) for (const light of ['day', 'night']) expect(r.filter((t) => t.light === light).length).toBeGreaterThanOrEqual(2);
   });
-  it.each([[3, 0.25], [4, 0.5], [6, 0.5]])('ride %i switches on about the configured share of floors', (ride, chance) => {
+  it('changes once or twice in ride 1, twice in ride 2, and more often in every ride after', () => {
+    for (const r of generate(1)) expect([1, 2]).toContain(changes(r));
+    for (const r of generate(2)) expect(changes(r)).toBe(2);
+    const rates = [1, 2, 3, 4, 5, 6].map((n) => { const all = generate(n); return all.reduce((sum, r) => sum + changes(r) / (r.length - 1), 0) / all.length; });
+    rates.slice(1).forEach((rate, i) => expect(rate).toBeGreaterThan(rates[i]));
+  });
+  it.each([[3, 0.45], [4, 0.5], [5, 0.55], [6, 0.6]])('ride %i switches on about the configured share of floors', (ride, chance) => {
     const later = generate(ride).flatMap((r) => r.slice(1));
     const rate = share(later, (t) => t.switched);
     expect(rate).toBeGreaterThan(chance - 0.02);

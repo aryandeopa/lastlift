@@ -101,8 +101,9 @@ export class Story {
     // One roof.
     this.sound.ambience('day');
     void this.during(STORY.pushIn, (t) => { this.push = this.settings.calm ? 0.6 : smooth(t); });
-    await this.read('In this hotel, humans and mutants live under one roof.', 'hotel');
-    await this.read('You run the lift. You decide who rides together.', 'hotel');
+    await this.read('Welcome to the strangest hotel in town. Humans and mutants live here together!', 'hotel');
+    await this.read('You run its tiny lift. On every floor, someone new wants to get in.', 'hotel');
+    await this.read('But put the wrong two together, and they will fight!', 'hotel');
 
     // By day.
     await this.dark(() => {
@@ -111,18 +112,18 @@ export class Story {
       this.set('day', person('Human_man', 'happy'));
     });
     let guest = this.lobby(person('Mutant', 'happy', COLORS.hoodies[1]));
-    await this.read('It’s a tight squeeze in here, and moods are catching.');
-    await this.read('By day, two different moods wind each other up until someone snaps. Matching moods keep the peace.');
+    await this.read('By day, watch their moods. Nothing annoys a sad guest more than a happy one.');
+    await this.read('Stuck in a tiny lift, they soon lose their temper. So by day, only let in the same mood.');
     await this.open(guest);
-    await this.ask('Both are happy. Let them in.', 'letIn', guest);
+    await this.ask('Two happy faces. Same mood! Press Let in.', 'letIn', guest);
     guest = await this.ride('day', person('Mutant', 'sad'));
     await this.open(guest, true);
-    await this.ask('One happy, one sad. Shut the gate.', 'shut', guest);
+    await this.ask('One happy, one sad. That’s trouble! Press Shut.', 'shut', guest);
 
     // Night falls on the way down.
-    say('But as night falls, something old wakes with it.', 'story');
+    say('Uh-oh. It’s getting dark, and at night the rule changes…', 'story');
     guest = await this.ride('night', person('Human_woman', 'happy'), guest);
-    await this.read('After dark, a human and a mutant can’t share the lift…');
+    await this.read('Humans and mutants are old enemies. By day they forget. At night, they remember!');
     await this.open(guest);
     await this.stepIn(guest);
     await this.shutGate();
@@ -131,14 +132,15 @@ export class Story {
     // By night.
     await this.dark(() => this.set('night', person('Mutant', 'happy', COLORS.hoodies[1])));
     guest = this.lobby(person('Mutant', 'sad'));
-    await this.read('That old grudge drowns out any mood. At night, keep each kind with its own.');
+    await this.read('So at night, forget moods. Humans ride with humans. Mutants ride with mutants.');
     await this.open(guest);
-    await this.ask('Both are mutants. Let them in.', 'letIn', guest);
+    await this.ask('Two mutants! At night, their moods don’t matter. Press Let in.', 'letIn', guest);
     guest = await this.ride('night', person('Human_man', 'sad'));
     await this.open(guest, true);
-    await this.ask('Both are sad, but one is human. Shut the gate.', 'shut', guest);
+    await this.ask('Both sad, but one human and one mutant. They would fight! Press Shut.', 'shut', guest);
     await this.shutGate();
-    await this.read('Your turn. Get everyone down safely, and choose before they reach the gate.');
+    await this.read('Remember. Day: same mood. Night: humans with humans, mutants with mutants.');
+    await this.read('The lift is yours! Press a button before the guest reaches the gate. Good luck!');
     this.events.done();
   }
 
@@ -295,7 +297,7 @@ export class Story {
       this.actors.delete(who);
       this.actors.add(enrage(this.stage, who, at, facing, this.now));
     }
-    this.events.say('…without a fight.', 'story');
+    this.events.say('Never put them together at night!', 'story');
     this.sound.shake();
     const { calm } = this.settings;
     await this.during(STORY.fight, (t) => {

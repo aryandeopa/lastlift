@@ -1,4 +1,4 @@
-import { rideConfig, SUMMARY } from '../config';
+import { SUMMARY } from '../config';
 import { median } from '../game/state';
 import type { TurnRecord } from './record';
 
@@ -27,8 +27,7 @@ export function usable(t: TurnRecord): boolean {
 export function summarise(turns: TurnRecord[]): Summary {
   const used = turns.filter(usable);
   const right = used.filter((t) => t.correct && t.reactionTime !== null);
-  // Rides with one light all the way through have no switches, so their easy repeats would inflate the cost.
-  const mixed = right.filter((t) => rideConfig(t.ride).light === 'mixed');
+  const mixed = right.filter((t) => t.ride >= SUMMARY.switchCostFromRide);
   const cost = (test: (t: TurnRecord) => boolean): SwitchCost => {
     const times = (switched: boolean) => mixed.filter((t) => t.switched === switched && test(t)).map((t) => t.reactionTime!);
     const switches = times(true), repeats = times(false);

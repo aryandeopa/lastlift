@@ -1,4 +1,4 @@
-import { COLORS, GUESTS, Light, rideConfig } from '../config';
+import { COLORS, GUESTS, Light, rideConfig, type RideConfig } from '../config';
 import { pick, Rng, shuffled, wholeBetween } from './random';
 import { Answer, correctAnswer, Face, Kind, Mood } from './rules';
 
@@ -28,7 +28,7 @@ const COMBOS: Combo[] = [
 export function makeRide(ride: number, rng: Rng): Turn[] {
   const cfg = rideConfig(ride);
   const floors = wholeBetween(rng, cfg.floors);
-  const lights = makeLights(floors, cfg.light, cfg.switchChance, rng);
+  const lights = makeLights(floors, cfg, rng);
   const combos = makeCombos(lights, rng);
   const cast = casting(cfg.moods, rng);
   return deal([], cast.first(), lights, combos, cast);
@@ -64,8 +64,16 @@ function deal(past: Turn[], first: Character, lights: Light[], combos: Combo[], 
   return [...past, ...fresh];
 }
 
-function makeLights(floors: number, mode: Light | 'mixed', chance: number, rng: Rng): Light[] {
-  if (mode !== 'mixed') return Array<Light>(floors).fill(mode);
+/** Tries until the ride has some of both lights, and as many changes as it should. */
+function makeLights(floors: number, { switchChance, switches: [fewest, most] = [1, floors] }: RideConfig, rng: Rng): Light[] {
+  for (;;) {
+    const out = someLights(floors, switchChance, rng), nights = out.filter((l) => l === 'night').length;
+    const changes = out.filter((l, i) => i && l !== out[i - 1]).length;
+    if (Math.min(nights, floors - nights) >= GUESTS.leastOfEachLight && changes >= fewest && changes <= most) return out;
+  }
+}
+
+function someLights(floors: number, chance: number, rng: Rng): Light[] {
   const out: Light[] = [pick(rng, ['day', 'night'] as const)];
   let repeats = 0;
   while (out.length < floors) {

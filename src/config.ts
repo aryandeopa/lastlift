@@ -172,7 +172,7 @@ export const TRAVEL = {
   rattle: 0.004,
   /** How far knees give as it slows down. */
   brace: 0.035,
-  floor: { half: 1.85, near: 0, far: 9, length: 5.2, star: { at: [0.1, 1.55], r: 0.86 }, night: '#0d1a33', vein: '#7d93c4', ivory: '#eadfc6', wine: '#5a0f1a', gold: '#d9a441', px: 400,
+  floor: { half: 1.85, near: 0, far: 9, length: 5.2, star: { at: [0.1, 1.55], r: 0.86 }, night: '#0d1a33', vein: '#7d93c4', ivory: '#eadfc6', wine: '#5a0f1a', gold: '#d9a441', px: 320,
     /** Chips as x, z, size and turn. Cracks as lists of points. */
     chip: '#070c18', under: '#8d8577',
     chips: [[0.98, 1.98, 0.13, 0.4], [-1.05, 2.75, 0.17, 1.3], [0.62, 3.5, 0.11, 2.2], [1.5, 0.75, 0.09, 0.9]] as [number, number, number, number][],
@@ -181,7 +181,7 @@ export const TRAVEL = {
 
 /** The opening tale and its guided tries. Milliseconds. */
 export const STORY = {
-  read: { start: 1300, perWord: 270 },
+  read: { start: 1500, perWord: 320 },
   pushIn: 9000,
   walk: 2200,
   /** Time to look at the guest before the question. */
@@ -193,22 +193,26 @@ export const STORY = {
 
 /** Why a turn went wrong, in a few words. */
 export const REASONS = {
-  tooSlow: 'Too slow! Choose before they reach the gate.',
-  clash: (a: string, b: string) => `One ${a}, one ${b}. Moods clash by day!`,
-  feud: 'Humans and mutants fight after dark!',
-  sameMood: (mood: string) => `Both were ${mood}. By day, that’s a match!`,
-  sameKind: (kind: string) => `Both were ${kind}s. At night, that’s a match!`,
+  tooSlow: 'Too slow! Press before they reach the gate.',
+  clash: (a: string, b: string) => `One ${a}, one ${b}. In the day, moods must match!`,
+  feud: 'One human, one mutant. At night, they fight!',
+  sameMood: (mood: string) => `Both were ${mood}. In the day, let them in!`,
+  sameKind: (kind: string) => `Both were ${kind}s. At night, let them in!`,
 };
 
-/** One short line, shown on the first floors of the first two rides. */
-export const LESSONS: Partial<Record<number, string>> = {
-  1: 'Day. Same mood rides together.',
-  2: 'Night. Same kind rides together.',
+/** The rule for the light on each floor, shown in the first ride to those who skipped the guided tries. */
+export const LESSONS: Record<Light, string> = {
+  day: 'Day: let in the same mood.',
+  night: 'Night: humans with humans, mutants with mutants.',
 };
-export const LESSON_FLOORS = 3;
+export const LESSON_RIDES = 1;
 
 /** Presses faster than this many milliseconds are taps, not answers. Only used in the research figures. */
-export const SUMMARY = { fastestRealAnswer: 200 };
+export const SUMMARY = {
+  fastestRealAnswer: 200,
+  /** Rides before this one are slow and short to learn on, and used to have one light each, so they stay out of the switch cost. */
+  switchCostFromRide: 3,
+};
 
 /** Turns in a row without a press before the game asks if anyone is there. */
 export const IDLE_TURNS = 3;
@@ -216,24 +220,29 @@ export const IDLE_TURNS = 3;
 export const GUESTS = {
   maxSameAnswer: 4,
   maxTurnsWithoutSwitch: 5,
+  /** Every ride has at least this many floors by day, and as many by night. */
+  leastOfEachLight: 2,
 };
 
 export interface RideConfig {
-  light: Light | 'mixed';
   floors: readonly [number, number];
+  /** How likely the light is to change from one floor to the next. */
   switchChance: number;
+  /** Fewest and most changes in the ride, where it matters. */
+  switches?: readonly [number, number];
   walkTime: number;
   /** Faces in this ride. New ones join as the rides go on. */
   moods: readonly Mood[];
 }
 
 export const RIDES: RideConfig[] = [
-  { light: 'day', floors: [6, 6], switchChance: 0, walkTime: 3000, moods: ['happy', 'sad'] },
-  { light: 'night', floors: [6, 6], switchChance: 0, walkTime: 3000, moods: ['happy', 'sad'] },
-  { light: 'mixed', floors: [12, 18], switchChance: 0.25, walkTime: 2000, moods: ['happy', 'sad'] },
-  { light: 'mixed', floors: [12, 18], switchChance: 0.5, walkTime: 1900, moods: ['happy', 'sad', 'angry'] },
-  { light: 'mixed', floors: [12, 18], switchChance: 0.5, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'sleepy'] },
-  { light: 'mixed', floors: [12, 18], switchChance: 0.5, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'sleepy', 'scared'] },
+  // Day and night change more often from one ride to the next.
+  { floors: [6, 6], switchChance: 0.25, switches: [1, 2], walkTime: 3000, moods: ['happy', 'sad'] },
+  { floors: [6, 6], switchChance: 0.4, switches: [2, 2], walkTime: 3000, moods: ['happy', 'sad'] },
+  { floors: [12, 18], switchChance: 0.45, walkTime: 2000, moods: ['happy', 'sad'] },
+  { floors: [12, 18], switchChance: 0.5, walkTime: 1900, moods: ['happy', 'sad', 'angry'] },
+  { floors: [12, 18], switchChance: 0.55, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'sleepy'] },
+  { floors: [12, 18], switchChance: 0.6, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'sleepy', 'scared'] },
 ];
 /** Walk time in milliseconds. The minimum still needs testing with real players. */
 export const WALK = {
@@ -309,7 +318,7 @@ export const QUALITY = {
   /** Most pixels drawn at once. Bigger screens are drawn slightly softer rather than slower. */
   pixels: [1.7e6, 1.2e6, 0.8e6],
   /** The same for the main menu, where nothing is timed and little moves. */
-  menuPixels: [3.0e6, 2.4e6, 1.4e6, 0.9e6],
+  menuPixels: [2.4e6, 1.8e6, 1.4e6, 0.9e6],
   /** A median frame slower than this, in milliseconds, moves down one step. */
   slowFrame: 24,
   framesToJudge: 60,
@@ -331,23 +340,24 @@ export const RENDER = {
   shadowMap: 2048,
 };
 
-/** Haze by day, low mist by night, and the dust in it. Colours are linear RGB. */
+/** Haze by day, and low mist by night. Colours are linear RGB. */
 export const AIR = {
-  /** `thick` is how much light a metre of haze gives off, `low` how much of it lies on the floor. */
-  day: { colour: [1, 0.55, 0.22], thick: 0.014, low: 0.35 },
-  night: { colour: [0.3, 0.44, 1], thick: 0.017, low: 0.85 },
-  /** Height of the mist in metres, size of its wisps, and how fast they drift. */
+  /** Where the see-through sheets hang, in metres into the lobby. All behind where guests stand, so nobody walks through one. */
+  sheets: [-3.0, -4.6, -6.2, -7.8],
+  /** `thick` is how much light each sheet adds, `low` how much of it lies on the floor. */
+  day: { colour: [1, 0.55, 0.22] as const, thick: 0.065, low: 0.35 },
+  night: { colour: [0.3, 0.44, 1] as const, thick: 0.07, low: 0.8 },
+  /** Height of the mist in metres. */
   mistTop: 0.75,
-  wisp: 0.23,
-  drift: 0.018,
   /** The cone of light under the lift's lamp. */
-  cone: 0.012,
-  dust: { count: 260, box: { x: [-2.2, 2.2], z: [-5.5, 4], tall: 2.9 }, size: [0.006, 0.02], day: [2.4, 1.35, 0.55] as const, night: [0.5, 0.75, 1.7] as const },
+  cone: 0.3,
 };
 
 /** Bloom, polish and reflections. */
 export const FINISH = {
-  samples: 4,
+  /** Edge smoothing. Each extra sample keeps another copy of the whole picture in memory, which is the most of anything here.
+   *  Sharp screens hide jagged edges, so they get by with fewer. */
+  samples: { plain: 4, sharp: 2 },
   /** Only light brighter than the threshold blooms: lamps, the sun and hot glints on brass. */
   bloom: { strength: 0.045, radius: 0.35, threshold: 1.8, most: 5 },
   /**
@@ -355,8 +365,6 @@ export const FINISH = {
    * `radius`, `rays`, `shade` and `bounce` are for light passed between nearby things on screen.
    */
   trace: { shapes: 18, lamp: [0, 2.9, 1.3], lampSize: 0.34, shadow: 0.72, gleam: 0.075, radius: 0.6, rays: 8, shade: 1.7, bounce: 1.3, far: 16 },
-  /** Sunbeams in the air, traced through the window frames. */
-  beams: { steps: 10, reach: 11, day: 0.0018, night: 0.004 },
   /** Skin and coats catch the light a little more than in the export. */
   skin: 0.36,
   /** How much a floor mirrors when looked straight down on, and when seen along its length. */

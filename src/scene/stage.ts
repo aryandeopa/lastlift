@@ -8,7 +8,7 @@ import { Finish, lacquer, Mirror } from './finish';
 import { LightRig } from './lights';
 import { eachMesh, EVERYONE, ModelName, Models, retire, spawn } from './load';
 import { installToneMapping } from './tonemap';
-import { Dust } from './air';
+import { Haze } from './air';
 import { clench, Row } from './row';
 import { Bodies, lampLight } from './trace';
 import { emptyUnseen, withTwins } from './far';
@@ -61,13 +61,12 @@ export class Stage {
   private roll = 0;
   private shaft: Shaft;
   private rig: LightRig;
-  private dust = new Dust();
+  private haze = new Haze();
+  private lampNow = new Vector3();
   private risen = 0;
   private row = new Row();
   /** How far the camera has moved in on a row, 0 to 1. */
   private close = 0;
-  /** Stops the haze and dust from drifting. */
-  calm = false;
   private people = new Map<Group, Mesh[]>();
   private doorL: Object3D;
   private doorR: Object3D;
@@ -116,7 +115,7 @@ export class Stage {
     openGate(this.doorL, -1);
     openGate(this.doorR, 1);
     this.rig = new LightRig(r, this.scene);
-    this.scene.add(this.dust.points, this.row.group);
+    this.scene.add(this.haze.group, this.row.group);
 
     this.buttons = { letIn: movable(lift, 'Button_LetIn'), shut: movable(lift, 'Button_Shut') };
 
@@ -137,6 +136,7 @@ export class Stage {
     for (const c of cast) c.visible = false;
     this.renderer.shadowMap.needsUpdate = true;
 const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); eachMesh(set, (_, m) => all.add(m)); return [...all]; };
+    this.haze.group.visible = false;
     this.rig.photograph((light) => {
       this.arrive(light);
       this.setLight(light);
@@ -144,6 +144,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     }, { day: paint(this.models.Lobby_day), night: paint(this.models.Lobby_night) });
     // The reflections above have seen all of the lobbies. From now on only the doorway's view of them counts.
     for (const lobby of [this.models.Lobby_day, this.models.Lobby_night]) emptyUnseen(lobby);
+    this.haze.group.visible = true;
     for (const c of cast) c.visible = true;
     this.models.Lobby_day.visible = this.models.Lobby_night.visible = true;
     this.shaft.showAll();
@@ -299,7 +300,6 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     this.quality++;
     this.finish.setBloom(false);
     this.finish.setBounce(false);
-    this.dust.points.visible = this.quality < 2;
     this.bodies.uniforms.traceOn.value = this.quality < 2 ? 1 : 0;
     this.mirror.setOn(QUALITY.mirror[this.quality] > 0);
     if (!QUALITY.mirror[this.quality]) this.lobbyPolish.value = this.liftPolish.value = 0;
@@ -329,13 +329,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     this.bodies.update();
     // The blurred reflections and the shadows, which are both drawn here, make do with simple shapes.
     withTwins(this.crowd(), () => this.mirror.render(this.scene, this.camera));
-    this.finish.bounce.sun = this.rig.sun;
-    const { day, night } = FINISH.beams;
-    this.finish.bounce.haze = (day + (night - day) * this.lightAt) * (1 - this.red * 0.7);
-    this.finish.bounce.lamp.copy(this.bodyLight.value).multiplyScalar((1 - this.dim) / FINISH.trace.gleam);
-    const seconds = this.calm ? 40 : now / 1000;
-    this.finish.bounce.air.set(this.lightAt, seconds);
-    this.dust.update(this.renderer, seconds, this.lightAt, this.risen);
+    this.haze.update(this.lightAt, this.risen, 1 - this.dim, this.lampNow.copy(this.bodyLight.value).divideScalar(FINISH.trace.gleam * 12));
     this.finish.render(this.scene, this.camera);
     cam.position.set(x, y, z);
     cam.quaternion.copy(facing);
@@ -439,7 +433,7 @@ function liftExtension(lift: Object3D): Group {
     g.setAttribute('position', new BufferAttribute(new Float32Array(v), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
     const mesh = new Mesh(g, material);
-    // The roof keeps sunbeams out of the air behind the lift.
+    // The roof keeps the sun out of the back of the lift.
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   };
