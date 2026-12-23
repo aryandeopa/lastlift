@@ -3,6 +3,11 @@ import type { Answer, Kind, Mood } from '../game/rules';
 
 export type InputType = 'keyboard' | 'mouse' | 'touch' | 'pen';
 
+/** 1: guests could be seen through the gate before the clock started. 2: a solid gate hides them until it does. */
+export const TIMING_VERSION = 2;
+/** Turns saved before there was a version count as 1. */
+export const withVersion = (turn: TurnRecord): TurnRecord => ({ ...turn, timingVersion: turn.timingVersion ?? 1 });
+
 /** One answered turn. Times are in milliseconds. */
 export interface TurnRecord {
   session: string;
@@ -25,9 +30,11 @@ export interface TurnRecord {
   /** Empty when there was no press. */
   reactionTime: number | null;
   walkTime: number;
+  /** How reaction time was measured. See TIMING_VERSION. */
+  timingVersion: number;
   /** How long the light had been day or night before the gate opened on this guest. */
   cueTime: number;
-  /** How long the waiting guest could already be seen, through the gate or past someone getting off, before that. */
+  /** How long the waiting guest could already be seen before that. Always 0 from timing version 2 on. */
   previewTime: number;
   passengerChanged: boolean;
   rulesAgree: boolean;

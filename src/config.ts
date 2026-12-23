@@ -61,8 +61,9 @@ export const PLACE = {
   behindDoorsZ: -0.5,
   /** Where someone who was just let in stands for one floor. */
   rider: { pos: [0.5, 0, 0.95] as Vec3, rotY: -0.12 },
-  /** The earlier passenger walks out through the doorway and off to the left. */
-  leaveVia: [0.05, 0, -0.1] as Vec3,
+  /** The earlier passenger waits here for the next floor, back to us, then walks out and off to the left. Never in front of the guest. */
+  nextOff: { pos: [-0.95, 0, 0.42] as Vec3, rotY: Math.PI - 0.3 },
+  leaveVia: [-0.35, 0, -0.1] as Vec3,
   leaveTo: [-2.3, 0, -1.6] as Vec3,
   cheerFront: [[-0.5, 0, -0.6], [0.62, 0, -0.6]] as Vec3[],
   cheerBack: [[0.06, 0, -1.5], [-1.05, 0, -1.9], [1.2, 0, -1.9]] as Vec3[],
@@ -71,7 +72,9 @@ export const PLACE = {
   /** Caught in the gate: where, how thin, and how far apart the leaves are held. */
   caught: { pos: [0, 0, -0.02] as Vec3, thin: 0.3, gap: 0.12, out: [0.1, 0, -0.95] as Vec3 },
   /** Where someone shut out holds on to the gate. */
-  clinging: [0.36, 0, -0.44] as Vec3,
+  clinging: [0.02, 0, -0.3] as Vec3,
+  /** How far apart they hold the leaves of the gate. */
+  heldOpen: 0.4,
   buttonTravel: 0.035,
   characterScale: 1.04,
   doorOpenX: 1.0,
@@ -80,9 +83,10 @@ export const PLACE = {
 /** Milliseconds, unless noted. */
 export const TIMING = {
   doorsOpen: 400,
-  /** From the gate opening until the next guest sets off, when someone has to get off first. */
-  handover: 780,
-  leaveWalk: 740,
+  /** After a Let in, the two in the lift change places as it sets off. Over before the shortest ride is. */
+  swap: 600,
+  /** Then the earlier one gets off as the gate opens: when they set off, for how long, and when they are clear of the gate. */
+  leave: { after: 140, walk: 620, clear: 460 },
   result: 400,
   stepIn: 550,
   doorsClose: 260,
@@ -128,8 +132,8 @@ export const ROW = {
 
 /** How the characters' skeletons move. Lengths in metres, angles in radians. */
 export const BODY = {
-  /** Arms of someone holding the gate. */
-  grip: { up: -1.3, aside: 0.14, elbow: -0.8 },
+  /** Arms of someone holding the gate apart. */
+  grip: { up: -1.15, aside: 0.62, elbow: -0.55 },
   /** Step length at a crawl, how much longer it gets per metre a second, and the longest. Feet never slide. */
   step: { from: 0.15, perSpeed: 0.27, most: 0.8 },
   /** How far a planted foot trails before it has to lift. */
@@ -162,8 +166,8 @@ export const TRAVEL = {
   /** How far down the wall fills the gate, so the lobbies can change places unseen. */
   swapAt: 2.64,
   wallZ: -0.2,
-  /** Each leaf of brass: the post between door and side panel, where the arch starts, the bars, and how thick the scrolls are. */
-  gate: { width: 1, height: 2.63, z: -0.02, post: 0.66, lintel: 1.98, bars: { count: 3, span: [1.0, 1.6] }, r: 0.0165 },
+  /** Each leaf of brass: the post between door and side panel, where the arch starts, and how thick the bars are. */
+  gate: { width: 1, height: 2.63, z: -0.02, post: 0.66, lintel: 1.98, r: 0.0165 },
   lamp: { day: '#FFC46B', night: '#8FA8FF' },
   /** The camera floats up as the lift drops away, then sinks as it lands. */
   lift: 0.05,
@@ -184,8 +188,6 @@ export const STORY = {
   read: { start: 1500, perWord: 320 },
   pushIn: 9000,
   walk: 2200,
-  /** Time to look at the guest before the question. */
-  look: 900,
   ride: 1300,
   nightfall: 3600,
   fight: 1900,

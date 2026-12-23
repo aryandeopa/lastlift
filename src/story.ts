@@ -42,8 +42,12 @@ export class Story {
   private push = 0;
   private actors = new Set<Actor>();
   private passenger!: Actor;
-  /** Let in on the floor before. */
+  /** Just let in. */
   private rider?: Actor;
+  /** Getting off at the next floor. */
+  private leaver?: Actor;
+  /** Ends once the gate is open and anyone getting off is clear of it. */
+  private opened: Promise<unknown> = Promise.resolve();
   private light: Light = 'day';
   paused = false;
 
@@ -117,7 +121,7 @@ export class Story {
     await this.open(guest);
     await this.ask('Two happy faces. Same mood! Press Let in.', 'letIn', guest);
     guest = await this.ride('day', person('Mutant', 'sad'));
-    await this.open(guest, true);
+    await this.open(guest);
     await this.ask('One happy, one sad. That’s trouble! Press Shut.', 'shut', guest);
 
     // Night falls on the way down.
@@ -136,7 +140,7 @@ export class Story {
     await this.open(guest);
     await this.ask('Two mutants! At night, their moods don’t matter. Press Let in.', 'letIn', guest);
     guest = await this.ride('night', person('Human_man', 'sad'));
-    await this.open(guest, true);
+    await this.open(guest);
     await this.ask('Both sad, but one human and one mutant. They would fight! Press Shut.', 'shut', guest);
     await this.shutGate();
     await this.read('Remember. Day: same mood. Night: humans with humans, mutants with mutants.');
@@ -205,33 +209,32 @@ export class Story {
     this.passenger = this.add(passenger, this.stage.passengerSpot, PLACE.passenger.rotY);
   }
 
+  /** Someone waiting outside, not drawn until the gate opens. */
   private lobby(c: Character) {
     const [x, y] = PLACE.guestEnd;
     const guest = this.add(c, [x, y, this.stage.guestStartZ], 0);
+    guest.root.visible = false;
     return guest;
   }
 
-  /** The gate opens and the guest walks up to it. With `leaving`, the earlier passenger gets off first. */
-  private async open(guest: Actor, leaving = false) {
+  /** The gate opens and the guest walks up to it. An earlier passenger gets off meanwhile. */
+  private async open(guest: Actor) {
     this.sound.ding();
     this.sound.doors(true);
-    void this.during(TIMING.doorsOpen, (t) => this.stage.setDoors(smooth(t)));
-    if (leaving) {
-      const [off, on] = [this.passenger, this.rider!];
-      this.rider = undefined;
-      this.passenger = on;
-      off.walk(PLACE.leaveTo, Math.PI + 0.7, this.now, TIMING.leaveWalk, { via: PLACE.leaveVia });
-      on.walk(this.stage.passengerSpot, PLACE.passenger.rotY, this.now + 240, 520);
-      await this.rest(TIMING.handover);
-      this.drop(off);
+    const off = this.leaver, { after, walk, clear } = TIMING.leave;
+    this.leaver = undefined;
+    this.opened = Promise.all([this.during(TIMING.doorsOpen, (t) => this.stage.setDoors(smooth(t))), off && this.rest(clear)]);
+    if (off) {
+      off.walk(PLACE.leaveTo, Math.PI + 0.7, this.now + after, walk, { via: PLACE.leaveVia });
+      void this.rest(after + walk).then(() => this.drop(off));
     }
+    guest.root.visible = true;
     guest.walk(PLACE.guestEnd, 0, this.now, STORY.walk, { steady: true });
   }
 
   /** One guided answer. There is no clock and no penalty: a wrong press only gets a nudge. */
   private async ask(line: string, right: Answer, guest: Actor) {
     if (right !== correctAnswer(this.light, this.passenger.character, guest.character)) throw new Error('The story teaches the wrong rule');
-    await this.rest(STORY.look);
     this.events.say(line, 'try');
     this.events.ask(true);
     await new Promise<void>((done) => {
@@ -258,6 +261,7 @@ export class Story {
   }
 
   private async shutGate() {
+    await this.opened;
     this.sound.doors(false);
     const was = this.stage.doors;
     await this.during(TIMING.doorsClose, (t) => this.stage.setDoors(was * (1 - smooth(t))));
@@ -267,22 +271,24 @@ export class Story {
   private async ride(to: Light, next: Character, behind?: Actor) {
     await this.shutGate();
     const from = this.light, { calm } = this.settings, guest = this.lobby(next);
-    guest.root.visible = false;
+    if (this.rider) {
+      this.leaver = this.passenger;
+      this.passenger = this.rider;
+      this.rider = undefined;
+      this.leaver.walk(PLACE.nextOff.pos, PLACE.nextOff.rotY, this.now, TIMING.swap * 0.8);
+      this.passenger.walk(this.stage.passengerSpot, PLACE.passenger.rotY, this.now + TIMING.swap * 0.2, TIMING.swap * 0.8);
+    }
     this.sound.passFloor();
     this.sound.riding(true);
     if (to !== from) { this.sound.lightChange(to); this.sound.ambience(to); }
     await this.during(to === from ? STORY.ride : STORY.nightfall, (t) => {
       const { old, up } = calm ? this.stage.fadeAcross(t, from, to) : this.stage.descend(smooth(t), from, to);
-      if (old) { if (behind) behind.root.position.y = up; } else {
-        this.drop(behind);
-        guest.root.visible = true;
-        guest.root.position.y = up;
-      }
+      if (!old) this.drop(behind);
+      else if (behind) behind.root.position.y = up;
       this.stage.blendLight(nightness(from) + (nightness(to) - nightness(from)) * smooth((t - 0.2) / 0.6));
       if (!calm) this.stage.setBob(Math.sin(2 * Math.PI * t) * (t < 0.5 ? TRAVEL.lift : TRAVEL.land));
     });
     this.light = to;
-    guest.root.position.y = 0;
     this.stage.setBob(0);
     this.stage.arrive(to);
     this.sound.riding(false);

@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   NoColorSpace, Object3D, PlaneGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -28,19 +28,19 @@ function cast(shapes: BufferGeometry[], material: MeshStandardMaterial, dress = 
 }
 
 /**
- * One leaf of the lift's gate, in place of the modelled door: open brass scrollwork after the lifts of the old
- * ocean liners, kept to a few chunky curves. A narrow side panel, a door with a plume above, bars in the middle
- * and a heart below, and half of a big arch over both. Whoever is waiting can be seen through it.
- * One bar is bent, as it has had long use.
+ * One leaf of the lift's gate, in place of the modelled door: grand hotel brass, kept to a few chunky shapes.
+ * The middle is a solid door, so nobody can see who is waiting until it opens. Its star and fans match the lift's
+ * floor and split down the middle as the leaves part. The sunburst arch above and the narrow sides stay open,
+ * so the floors can be seen going past.
  */
-export function openGate(door: Object3D, side: -1 | 1) {
+export function brassGate(door: Object3D, side: -1 | 1) {
   let brass: MeshStandardMaterial | undefined;
   eachMesh(door, (mesh, material) => {
     if (material.name.startsWith('G_C99A48')) brass = material;
     mesh.visible = false;
   });
   if (!brass) throw new Error('Lift.glb door has no panel to replace');
-  const { width, height, z, post, lintel, bars, r } = gate;
+  const { width, height, z, post, lintel, r } = gate;
   const metal: BufferGeometry[] = [];
 
   // Everything is drawn for the right leaf and mirrored for the left.
@@ -52,16 +52,6 @@ export function openGate(door: Object3D, side: -1 | 1) {
     metal.push(new TubeGeometry(line, (points.length - 1) * smoothness, thick, 5));
   };
   const knob = (x: number, y: number, size: number) => metal.push(new SphereGeometry(size, 8, 6).scale(1, 1, 0.7).translate(side * x, y, z));
-  /** A stem that curls up into a scroll. `from` is the angle where it joins the curl, `way` which way it winds. */
-  const scroll = (stem: Spot[], cx: number, cy: number, size: number, from: number, way: 1 | -1, thick = r) => {
-    const curl = Array.from({ length: 10 }, (_, i): Spot => {
-      const a = from + way * (i / 9) * Math.PI * 2.4, d = size * (1 - (i / 9) * 0.72);
-      return [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
-    });
-    wire([...stem, ...curl], thick);
-    knob(cx, cy, size * 0.3);
-  };
-
   // The frame.
   const right = width - 0.06, foot = 0.17;
   block(right, width, 0.01, height, 0.08);
@@ -71,47 +61,78 @@ export function openGate(door: Object3D, side: -1 | 1) {
   block(0, right, lintel - 0.03, lintel + 0.03, 0.09);
 
   // The arch over the top, with solid brass in the corner outside it.
-  const rise = height - 0.05 - lintel, arch = Array.from({ length: 11 }, (_, i): Spot => {
-    const a = (i / 10) * (Math.PI / 2);
-    return [Math.cos(a) * right, lintel + Math.sin(a) * rise];
+  const rise = height - 0.05 - lintel, quarter = Math.PI / 2;
+  const bow = (size: number, steps = 10) => Array.from({ length: steps + 1 }, (_, i): Spot => {
+    const a = (i / steps) * quarter;
+    return [Math.cos(a) * right * size, lintel + Math.sin(a) * rise * size];
   });
+  const arch = bow(1), flat = (points: Spot[], deep: number, at = z) => new ExtrudeGeometry(new Shape(points.map(([x, y]) => new Vector2(side * x, y))), { depth: deep, bevelEnabled: false }).translate(0, 0, at);
   wire(arch, r * 2, 1);
-  metal.push(new ExtrudeGeometry(new Shape([...arch, [0, height] as Spot, [right, height] as Spot].map(([x, y]) => new Vector2(side * x, y))), { depth: 0.04, bevelEnabled: false }).translate(0, 0, z - 0.02));
-  // A shell in the middle of it, and a wave of two scrolls running out from there.
-  for (const a of [0.42, 0.8, 1.18]) wire([[0, lintel], [Math.cos(a) * 0.27, lintel + Math.sin(a) * 0.27]], r * 0.9, 1);
-  wire([[0, lintel], [0, height - 0.06]], r * 0.9, 1);
-  wire(Array.from({ length: 6 }, (_, i): Spot => { const a = (i / 5) * (Math.PI / 2); return [Math.cos(a) * 0.29, lintel + Math.sin(a) * 0.29]; }));
-  scroll([[0.12, height - 0.12], [0.3, lintel + 0.41]], 0.46, lintel + 0.23, 0.16, 1.9, -1);
-  scroll([[0.5, lintel + 0.03], [0.62, lintel + 0.08]], 0.74, lintel + 0.17, 0.1, -2.2, 1);
-
-  // The side panel: scrolls turning one way and then the other, up a single stem.
-  const mid = (post + 0.045 + right) / 2, reach = (right - post - 0.045) / 2 - 0.022, tall = (lintel - 0.05 - foot) / 4;
-  for (let i = 0; i < 4; i++) {
-    const way = i % 2 ? 1 : -1, y = foot + tall * (i + 0.5);
-    scroll([[mid - way * reach * 0.7, y - tall * 0.62], [mid - way * reach * 0.95, y - tall * 0.25]], mid, y, reach * 0.95, way > 0 ? Math.PI : 0, way > 0 ? -1 : 1);
+  wire(bow(0.86), r, 1);
+  metal.push(flat([...arch, [0, height], [right, height]], 0.04, z - 0.02));
+  // A sunburst inside it, rising from half a sun.
+  metal.push(flat([[0, lintel], ...bow(0.34, 6)], 0.05, z - 0.02));
+  for (let i = 0; i <= 5; i++) {
+    const a = quarter * (1 - i / 5.6), at = (size: number): Spot => [Math.cos(a) * right * size, lintel + Math.sin(a) * rise * size];
+    wire([at(0.3), at(0.86)], r * (i % 2 ? 0.75 : 1.15), 1);
+    if (i) knob(...at(0.93), 0.024);
   }
 
-  // The door: a plume at the top, a heart at the bottom, and straight bars between.
-  const left = 0.05, c = (left + post) / 2, w = (post - left) / 2, [low, high] = bars.span;
-  for (const out of [-1, 1] as const) {
-    const turn = (a: number) => (out > 0 ? a : Math.PI - a), way = (out > 0 ? -1 : 1) as 1 | -1;
-    scroll([[c, high - 0.02], [c + out * w * 0.12, high + 0.14]], c + out * w * 0.5, high + 0.2, w * 0.42, turn(2.6), way);
-    scroll([[c, foot], [c + out * w * 0.7, foot + 0.2], [c + out * w * 0.93, foot + 0.42]], c + out * w * 0.48, low - 0.17, w * 0.42, turn(0), -way as 1 | -1);
-    scroll([[c + out * w * 0.95, foot]], c + out * w * 0.68, foot + 0.13, w * 0.24, turn(-0.4), -way as 1 | -1, r * 0.9);
+  // The side: two straight bars with three diamonds threaded between them.
+  const from = post + 0.045, mid = (from + right) / 2, reach = (right - from) / 2;
+  for (const x of [mid - reach * 0.62, mid + reach * 0.62]) wire([[x, foot], [x, lintel]], r * 0.8, 1);
+  for (const y of [0.52, 1.075, 1.63]) {
+    metal.push(flat([[mid - reach * 0.62, y], [mid, y + 0.15], [mid + reach * 0.62, y], [mid, y - 0.15]], 0.03, z - 0.015));
+    knob(mid, y, 0.034);
   }
-  wire([[c, foot + 0.02], [c, low]], r, 1);
-  block(left, post, low - 0.014, low + 0.014, 0.035);
-  block(left, post, high - 0.014, high + 0.014, 0.035);
-  for (let i = 1; i <= bars.count; i++) {
-    const x = left + (i / (bars.count + 1)) * (post - left), bent = side < 0 && i === 1 ? 0.04 : 0;
-    wire([[x, low], [x - bent, (low + high) / 2], [x, high]], r, bent ? 3 : 1);
+
+  // The door is a solid plate of darker brass, and everything on it stands proud in bright brass.
+  const back = new BoxGeometry(post, lintel - 0.02, 0.014).translate((side * post) / 2, lintel / 2, z - 0.03);
+  const face = z - 0.024, sun = 1.2, big = 0.37;
+  const rib = (x0: number, y0: number, x1: number, y1: number, thick: number, deep = 0.026) =>
+    metal.push(new BoxGeometry(Math.hypot(x1 - x0, y1 - y0), thick, deep).rotateZ(Math.atan2(y1 - y0, side * (x1 - x0))).translate((side * (x0 + x1)) / 2, (y0 + y1) / 2, face + deep / 2));
+  /** Part of a flat ring around a spot on the seam, between two angles. */
+  const ring = (y: number, inner: number, outer: number, a0: number, a1: number, deep: number, steps = 10) => {
+    const edge = (size: number) => Array.from({ length: steps + 1 }, (_, i): Spot => { const a = a0 + (i / steps) * (a1 - a0); return [Math.cos(a) * size, y + Math.sin(a) * size]; });
+    metal.push(flat([...edge(outer), ...edge(inner).reverse()], deep, face));
+  };
+  // A stepped border.
+  for (const [d, thick] of [[0.055, 0.02], [0.095, 0.01]]) {
+    rib(post - d, 0.5 + d, post - d, lintel - 0.03 - d, thick);
+    rib(0, lintel - 0.03 - d, post - d, lintel - 0.03 - d, thick);
+    rib(0, 0.5 + d, post - d, 0.5 + d, thick);
   }
-  // A pull handle where the two doors meet.
-  metal.push(new CylinderGeometry(0.016, 0.016, 0.42, 6).translate(side * 0.028, 1.02, z + 0.075));
-  for (const y of [0.85, 1.19]) metal.push(new BoxGeometry(0.02, 0.02, 0.07).translate(side * 0.028, y, z + 0.05));
+  // The star of the lift's floor in a ring, with rays running out to the border.
+  ring(sun, big - 0.035, big, -quarter, quarter, 0.04, 16);
+  ring(sun, big - 0.075, big - 0.06, -quarter, quarter, 0.024, 16);
+  const point = (a: number, size: number): Spot => [Math.max(0, Math.cos(a) * size), sun + Math.sin(a) * size];
+  metal.push(flat(Array.from({ length: 9 }, (_, i) => point(-quarter + (i / 8) * Math.PI, i % 2 ? 0.1 : 0.27)), 0.034, face));
+  for (let i = 0; i <= 10; i++) {
+    const a = -quarter + (i / 10) * Math.PI, c = Math.cos(a), t = Math.sin(a);
+    const far = Math.min(c > 0.01 ? (post - 0.12) / c : 9, (t > 0 ? lintel - 0.15 - sun : sun - 0.62) / Math.max(0.01, Math.abs(t)));
+    if (far > big + 0.05) rib(...point(a, big + 0.015), ...point(a, far), i % 2 ? 0.012 : 0.022);
+  }
+  // Below it, a kick plate with the floor's fans.
+  rib(0, 0.485, post, 0.485, 0.03, 0.04);
+  for (const x of [0, 0.33, 0.66]) for (const size of [0.3, 0.2, 0.09]) {
+    const a0 = x === 0.66 ? quarter : 0, a1 = x === 0 ? quarter : Math.PI;
+    const edge = (d: number) => Array.from({ length: 10 }, (_, i): Spot => { const a = a0 + (i / 9) * (a1 - a0); return [x + Math.cos(a) * d * 0.54, foot + Math.sin(a) * d]; });
+    metal.push(flat([...edge(size), ...edge(size - 0.022).reverse()], 0.024, face));
+  }
+  // A pull handle on each door.
+  metal.push(new CylinderGeometry(0.017, 0.017, 0.46, 6).translate(side * 0.47, sun, z + 0.06));
+  for (const y of [-0.19, 0.19]) metal.push(new BoxGeometry(0.024, 0.024, 0.08).translate(side * 0.47, sun + y, z + 0.02));
+
+  const plate = brass.clone();
+  plate.color.multiplyScalar(0.4);
+  plate.side = DoubleSide;
+  door.add(cast([back], plate));
 
   const old = brass.clone();
   old.vertexColors = true;
+  old.side = DoubleSide;
+  // Polished a little less, so the pattern catches the lamp and stands out from the plate.
+  old.metalness *= 0.72;
   const spots = side > 0 ? [[0.9, 2.5, 0.4], [0.3, 0.08, 0.2]] : [[-0.95, 0.5, 0.35], [-0.4, 2.1, 0.22]];
   door.add(cast(metal, old, (g) => tarnish(g, spots as [number, number, number][])));
 }

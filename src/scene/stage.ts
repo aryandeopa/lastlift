@@ -12,7 +12,7 @@ import { Haze } from './air';
 import { clench, Row } from './row';
 import { Bodies, lampLight } from './trace';
 import { emptyUnseen, withTwins } from './far';
-import { marble, openGate, Shaft } from './travel';
+import { marble, brassGate, Shaft } from './travel';
 import { liftWear, lobbyWear } from './wear';
 
 /**
@@ -112,8 +112,8 @@ export class Stage {
     this.scene.add(this.shaft.group);
     this.doorL = movable(lift, 'DoorL');
     this.doorR = movable(lift, 'DoorR');
-    openGate(this.doorL, -1);
-    openGate(this.doorR, 1);
+    brassGate(this.doorL, -1);
+    brassGate(this.doorR, 1);
     this.rig = new LightRig(r, this.scene);
     this.scene.add(this.haze.group, this.row.group);
 

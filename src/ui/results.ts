@@ -26,12 +26,13 @@ export async function drawResults(session: string, close: () => void) {
       <table>
         <tr><th>Turns used</th><td>${s.used}<small>of ${s.recorded} recorded</small></td></tr>
         <tr><th>Accuracy</th><td>${s.accuracy === null ? 'Not enough turns' : `${(s.accuracy * 100).toFixed(1)}%`}</td></tr>
+        <tr><th>Old turns left out of the times below</th><td>${s.oldTiming}</td></tr>
         <tr><th>Median reaction time</th><td>${ms(s.medianTime)}</td></tr>
         <tr><th>Switch cost</th><td>${cost(s.overall)}</td></tr>
         <tr><th>Switch cost, day to night</th><td>${cost(s.dayToNight)}</td></tr>
         <tr><th>Switch cost, night to day</th><td>${cost(s.nightToDay)}</td></tr>
       </table>
-      <p class="note">Leaves out the first turn of a ride, turns after a mistake or pause, and times under 200 ms. Switch cost uses ride 3 onwards. This is an untested training idea, and these figures say nothing about any condition.</p>
+      <p class="note">Leaves out the first turn of a ride, turns after a mistake or pause, and times under 200 ms. Switch cost uses ride 3 onwards. Reaction time and switch cost leave out old turns, from when guests could be seen before the clock started. This is an untested training idea, and these figures say nothing about any condition.</p>
       <div class="actions">
         <button type="button" class="plain" id="export" ${shown.length ? '' : 'disabled'}>Export CSV</button>
         <button type="button" class="quiet" id="wipe" ${turns.length ? '' : 'disabled'}>Delete all results</button>

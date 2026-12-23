@@ -1,4 +1,4 @@
-import type { TurnRecord } from './record';
+import { withVersion, type TurnRecord } from './record';
 
 const DB = 'last-lift', STORE = 'turns';
 let opening: Promise<IDBDatabase> | undefined;
@@ -25,7 +25,7 @@ export async function saveTurn(turn: TurnRecord): Promise<void> {
 
 export async function allTurns(): Promise<TurnRecord[]> {
   const db = await open();
-  return finished<TurnRecord[]>(db.transaction(STORE).objectStore(STORE).getAll());
+  return (await finished<TurnRecord[]>(db.transaction(STORE).objectStore(STORE).getAll())).map(withVersion);
 }
 
 export async function deleteTurns(): Promise<void> {
