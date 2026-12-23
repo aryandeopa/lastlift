@@ -33,15 +33,17 @@ Tap or click the buttons on screen or in the lift. On a keyboard, `←` or `A` l
 
 ## Difficulty and dev mode
 
-Difficulty, on the start screen, has three levels and three switches. Easy gives 40% more time to answer. Normal is the game as described here. Hard turns all three switches on:
+Difficulty, on the start screen, has three levels and nothing else:
 
-| Switch | Effect |
+| Level | Effect |
 |---|---|
-| More than two emotions | All five emotions from the first ride |
-| Guests run to the gate | Half the walk time, but never under 900 ms |
-| Faster day and night | The light changes on about three floors in four, and always by the third |
+| Easy | 40% more time to answer |
+| Normal | The game as described here |
+| Hard | Guests run, all five emotions show from the first ride, and the light changes on about three floors in four |
 
-Settings has a Dev mode switch, for testing. It adds Dev controls, with a control for nearly everything about a shift, and a Results button on the start and shift-over screens. Changes made while paused start a new shift on the same ride. Choosing a level or turning dev mode off clears whatever was changed there.
+Settings has a Dev mode switch, for testing. It adds Dev controls, with a control for nearly everything about a shift, in seven groups: Emotions, Guest speed, Day and night, Answers, Ride, Lives and mistakes, and Screen. Each heading counts what was changed in it.
+
+Changes made while paused start a new shift on the same ride. Picking a level replaces every dev change. Turning dev mode off keeps a level that was picked, and puts anything else back to Normal.
 
 The controls and their limits are listed in `src/game/setup.ts`. The levels are `DIFFICULTY` in `src/config.ts`.
 
@@ -51,7 +53,7 @@ The controls and their limits are listed in `src/game/setup.ts`. The levels are 
 |---|---|
 | `?ride=4` | Starts at that ride, without the story. Wins over the dev control |
 | `?seed=5` | Deals the same guests every time |
-| `?research=1` | Adds a Results link on the title and shift-over screens |
+| `?research=1` | Turns dev mode on, where the results are |
 
 Join them with `&`, for example `?ride=3&research=1`.
 
@@ -114,7 +116,7 @@ Chosen while building:
 - The 5th and 10th correct answers in a row are the first to score ×2 and ×3. The multiplier also covers the bonus points.
 - The speed bonus starts after three correct answers in a ride.
 - Guests who run lean in and pump their arms, with their hands below the mouth. The face and head still follow the mood.
-- "Faster day and night" means the light changes on more floors. How long each change takes is a dev control.
+- "Fast switching" means the light changes on more floors. How long each change takes is a dev control.
 - Winning a ride always earns at least one star.
 - A third turn in a row with no press is dropped, and the game asks "Still there?". Otherwise it would always end the shift first.
 - Pausing throws the current guest away and a new one comes, so pausing to think does not help.
@@ -136,7 +138,7 @@ Chosen while building:
 
 ## Recorded data
 
-Each answered turn is saved in the browser's IndexedDB on the player's own device. Export it as CSV, or delete it, from the Results page.
+Each answered turn is saved in the browser's IndexedDB on the player's own device. To see it, turn on Dev mode in Settings, open Dev controls and choose See results. Results are not linked from anywhere else. The page has a table of every session and a table of every turn with everything measured, and can filter, download it as CSV, or delete it.
 
 - Reaction time runs from the frame on which the gate starts to open, which is when the guest is first drawn and the buttons go live, to the input event's own timestamp. The guest comes into view as the leaves part: half the face after about 0.15 s and all of it after about 0.2 s, the same on every floor. The screen shows the first frame slightly later, usually by one or two refreshes, so compare times within a device and not between devices.
 - `cueTime` runs from the middle of the light change to that same frame. `previewTime` is how long the guest could be seen before it, and is always 0 now.

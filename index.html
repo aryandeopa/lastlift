@@ -46,7 +46,6 @@
         <div class="pair">
           <button type="button" id="replay" class="quiet" hidden>Story</button>
           <button type="button" id="title-settings" class="quiet">Settings</button>
-          <button type="button" class="quiet research-only" data-open-results hidden>Results</button>
         </div>
       </div>
     </section>
@@ -72,15 +71,15 @@
       <div class="panel">
         <h2>Difficulty</h2>
         <div id="levels" class="chips" role="group" aria-label="Level"></div>
-        <div id="toggles"></div>
-        <button type="button" class="quiet dev-only" data-open-dev hidden>Dev controls</button>
+        <p id="level-about" role="status"></p>
         <button type="button" class="plain" data-back data-first>Done</button>
       </div>
     </section>
     <section id="dev" class="cover" hidden>
       <div class="panel wide">
         <h2>Dev controls</h2>
-        <p class="note">For testing. Every turn is saved with the settings used. A change made during a shift starts a new one.</p>
+        <p class="note">For testing. Changes made during a shift start a new one.</p>
+        <button type="button" id="open-results" class="quiet">See results</button>
         <div id="dev-controls"></div>
         <div class="foot">
           <button type="button" id="dev-reset" class="quiet">Reset all</button>
@@ -102,7 +101,6 @@
         <p id="over-score"></p>
         <button type="button" id="again" class="plain" data-first>Try again</button>
         <button type="button" id="over-quit" class="quiet">Back to the hotel</button>
-        <button type="button" class="text research-only" data-open-results hidden>Results</button>
       </div>
     </section>
     <section id="results" hidden></section>

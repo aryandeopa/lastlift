@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RIDES, WALK } from '../src/config';
 import { seeded } from '../src/game/random';
 import { makeRide, redeal } from '../src/game/schedule';
-import { atLevel, checked, describe as summary, DEV, levelOf, NORMAL, planFor, TOGGLES, withoutDev, type Setup } from '../src/game/setup';
+import { atLevel, checked, describe as summary, DEV, levelOf, NORMAL, planFor, withoutDev, type Setup } from '../src/game/setup';
 import { Shift } from '../src/game/state';
 
 const using = (over: Partial<Setup>): Setup => ({ ...NORMAL, ...over });
@@ -37,16 +37,22 @@ describe('difficulty', () => {
     expect(levelOf(using({ run: true }))).toBe('custom');
     expect(levelOf(using({ lives: 5 }))).toBe('custom');
   });
-  it('drops dev changes when dev mode is turned off, and keeps the difficulty', () => {
-    expect(withoutDev({ ...atLevel('hard'), lives: 5, walkTime: 700 })).toEqual(atLevel('hard'));
-    expect(withoutDev({ ...atLevel('easy'), seed: 4 })).toEqual(atLevel('easy'));
+  it('keeps a level when dev mode is turned off, and drops everything else', () => {
+    for (const l of ['easy', 'normal', 'hard'] as const) expect(withoutDev(atLevel(l))).toEqual(atLevel(l));
+    expect(withoutDev({ ...atLevel('hard'), lives: 5 })).toEqual(NORMAL);
   });
 });
 
 describe('dev mode', () => {
   it('has one control for each setting', () => {
-    const keys = [...TOGGLES, ...DEV.flatMap((g) => g.controls)].map((c) => c.key);
+    const keys = DEV.flatMap((g) => g.controls).map((c) => c.key);
     expect([...keys].sort()).toEqual(Object.keys(NORMAL).sort());
+  });
+  it('names every control in a few words and explains it', () => {
+    for (const c of DEV.flatMap((g) => g.controls)) {
+      expect(c.label.length, c.label).toBeLessThanOrEqual(20);
+      expect(c.note, c.label).toMatch(/^[A-Z0-9].+\.$/);
+    }
   });
   it('can always deal a ride, at both ends of every control', () => {
     for (const c of DEV.flatMap((g) => g.controls)) {

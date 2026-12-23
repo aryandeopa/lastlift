@@ -33,8 +33,9 @@ const askedRide = Math.max(0, Math.floor(Number(query.get('ride')) || 0));
 let rng = seeded(query.has('seed') ? Number(query.get('seed')) : crypto.getRandomValues(new Uint32Array(1))[0]);
 
 const session = crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-const research = query.get('research') === '1';
 const settings = loadSettings();
+// Results are only in dev mode, so asking for them turns it on.
+if (query.get('research') === '1') settings.dev = true;
 const sound = new Sound(settings.muted);
 let play: Play | null = null;
 let story: Story | null = null;
@@ -169,7 +170,6 @@ function applySettings() {
   el<HTMLInputElement>('set-calm').checked = settings.calm;
   el<HTMLInputElement>('set-dev').checked = settings.dev;
   for (const node of document.querySelectorAll<HTMLElement>('.dev-only')) node.hidden = !settings.dev;
-  for (const node of document.querySelectorAll<HTMLElement>('.research-only')) node.hidden = !research && !settings.dev;
   el('level-name').textContent = levelName(settings.setup);
   el('resume').textContent = setupChanged() ? 'Start with new settings' : 'Keep going';
 }
@@ -219,18 +219,12 @@ click('mute-button', () => { settings.muted = !settings.muted; applySettings(); 
 el('set-sound').addEventListener('change', (e) => { settings.muted = !(e.target as HTMLInputElement).checked; applySettings(); });
 el('set-calm').addEventListener('change', (e) => { settings.calm = (e.target as HTMLInputElement).checked; applySettings(); });
 
-for (const button of document.querySelectorAll<HTMLElement>('[data-open-results]')) {
-  button.addEventListener('click', async () => {
-    const back = play ? 'over' : 'title';
-    await drawResults(session, () => show(back));
-    show('results');
-  });
-}
+click('open-results', () => void drawResults(goBack).then(() => openOver('dev', 'results')));
 
 listen(stage, (which, at, input) => (story ? story.press(which) : play?.press(which, at, input)), () => (story ? !story.paused : !!play && !play.paused && !play.finished));
 addEventListener('keydown', (e) => {
   if (e.code !== 'Escape' || e.repeat || changing) return;
-  if (['settings', 'difficulty', 'dev'].some((id) => !el(id).hidden)) goBack();
+  if (['settings', 'difficulty', 'dev', 'results'].some((id) => !el(id).hidden)) goBack();
   else if (!el('pause').hidden) closePause();
   else openPause();
 });

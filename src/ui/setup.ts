@@ -1,25 +1,25 @@
 import type { Mood } from '../game/rules';
-import { atLevel, DEV, levelOf, MOODS, NORMAL, TOGGLES, type Control, type Level, type Setup } from '../game/setup';
+import { atLevel, DEV, levelOf, MOODS, NORMAL, type Control, type Level, type Setup } from '../game/setup';
 import { el } from './screens';
 
 const LEVELS: Record<Level, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 export const levelName = (s: Setup) => ({ ...LEVELS, custom: 'Custom' })[levelOf(s)];
 
 const chip = (value: string, text: string, on: boolean) => `<button type="button" class="chip" data-value="${value}" aria-pressed="${on}">${text}</button>`;
-const words = (c: Control) => `<span>${c.label}${c.note ? `<small>${c.note}</small>` : ''}</span>`;
+const words = (c: Control) => `<span class="name">${c.label}</span><small>${c.note}</small>`;
 
 function markup(c: Control, s: Setup): string {
-  if (c.kind === 'toggle') return `<label class="row" data-key="${c.key}">${words(c)}<input type="checkbox" role="switch" ${s[c.key] ? 'checked' : ''} /></label>`;
+  if (c.kind === 'toggle') return `<label class="set switch" data-key="${c.key}">${words(c)}<input type="checkbox" role="switch" ${s[c.key] ? 'checked' : ''} /></label>`;
   if (c.kind === 'slider') {
     const v = s[c.key];
-    return `<div class="dial" data-key="${c.key}">${words(c)}<output></output>
+    return `<div class="set dial" data-key="${c.key}">${words(c)}<output></output>
       <input type="range" aria-label="${c.label}" min="${c.min}" max="${c.max}" step="${c.step}" value="${v ?? c.min}" />
       <button type="button" class="undo" aria-label="Reset ${c.label}">Reset</button></div>`;
   }
   const chips = c.kind === 'choice'
     ? c.options.map(([value, text]) => chip(value, text, s[c.key] === value))
     : [chip('', 'By ride', !s.moods), ...MOODS.map((m) => chip(m, m[0].toUpperCase() + m.slice(1), !!s.moods?.includes(m)))];
-  return `<div class="choice" role="group" aria-label="${c.label}" data-key="${c.key}">${words(c)}<div class="chips">${chips.join('')}</div></div>`;
+  return `<div class="set choice" role="group" aria-label="${c.label}" data-key="${c.key}">${words(c)}<div class="chips">${chips.join('')}</div></div>`;
 }
 
 /** Draws some controls and keeps `get()` in step with them. */
@@ -62,22 +62,39 @@ function build(box: HTMLElement, controls: Control[], get: () => Setup, changed:
 /** The first emotion picked comes with one other. */
 const pair = (mood: Mood) => MOODS.filter((m) => m === mood || m === (mood === 'happy' ? 'sad' : 'happy'));
 
+const ABOUT: Record<Level | 'custom', string> = {
+  easy: 'More time to answer each guest.',
+  normal: 'Starts gently, and gets harder with every ride.',
+  hard: 'Guests run, every emotion shows up, and day and night change often.',
+  custom: 'Using your own dev mode settings. Picking a level replaces them.',
+};
+
 export function drawDifficulty(get: () => Setup, changed: (s: Setup) => void) {
   const levels = el('levels');
-  const mark = () => { for (const b of levels.querySelectorAll('button')) b.setAttribute('aria-pressed', String(levelOf(get()) === b.dataset.value)); };
   levels.innerHTML = Object.entries(LEVELS).map(([value, text]) => chip(value, text, false)).join('');
-  for (const b of levels.querySelectorAll('button')) b.onclick = () => { changed(atLevel(b.dataset.value as Level)); drawDifficulty(get, changed); el('levels').querySelector<HTMLElement>(`[data-value="${b.dataset.value}"]`)!.focus(); };
+  const buttons = [...levels.querySelectorAll<HTMLButtonElement>('button')];
+  const mark = () => {
+    const now = levelOf(get());
+    for (const b of buttons) b.setAttribute('aria-pressed', String(now === b.dataset.value));
+    el('level-about').textContent = ABOUT[now];
+  };
+  for (const b of buttons) b.onclick = () => { changed(atLevel(b.dataset.value as Level)); mark(); };
   mark();
-  build(el('toggles'), TOGGLES, get, (s) => { changed(s); mark(); });
 }
 
+/** One section for each group. Its heading says how many of its settings are not as normal. */
 export function drawDev(get: () => Setup, changed: (s: Setup) => void) {
-  const box = el('dev-controls'), groups = [{ title: 'Difficulty', controls: TOGGLES as Control[] }, ...DEV];
-  box.replaceChildren(...groups.map(({ title, controls }) => {
-    const part = document.createElement('fieldset'), rows = document.createElement('div');
-    part.innerHTML = `<legend>${title}</legend>`;
+  el('dev-controls').replaceChildren(...DEV.map(({ title, about, controls }) => {
+    const part = document.createElement('section'), rows = document.createElement('div');
+    part.innerHTML = `<header><h3>${title}</h3><small>${about}</small><b></b></header>`;
+    rows.className = 'sets';
     part.append(rows);
-    build(rows, controls, get, changed);
+    const count = () => {
+      const n = controls.filter((c) => String(get()[c.key]) !== String(NORMAL[c.key])).length;
+      part.querySelector('b')!.textContent = n ? `${n} changed` : '';
+    };
+    build(rows, controls, get, (s) => { changed(s); count(); });
+    count();
     return part;
   }));
 }

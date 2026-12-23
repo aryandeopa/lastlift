@@ -5,12 +5,12 @@ export const MOODS: readonly Mood[] = ['happy', 'sad', 'angry', 'sleepy', 'scare
 
 /** Everything a tester can change about a shift. `null` leaves a number to the ride, as in the ordinary game. */
 export interface Setup {
-  // On the Difficulty screen
+  // Set by the difficulty levels
   walkPercent: number;
   moreMoods: boolean;
   run: boolean;
   fastSwitch: boolean;
-  // Only in dev mode
+  // Everything else
   startRide: number;
   floors: number | null;
   seed: number;
@@ -51,68 +51,62 @@ export const NORMAL: Readonly<Setup> = {
 };
 
 type Of<T> = { [K in keyof Setup]: Setup[K] extends T ? K : never }[keyof Setup];
-interface Slider { kind: 'slider'; key: Of<number | null>; label: string; min: number; max: number; step: number; unit?: string; note?: string }
-interface Toggle { kind: 'toggle'; key: Of<boolean>; label: string; note?: string }
-interface Choice { kind: 'choice'; key: 'lights' | 'tips'; label: string; options: readonly (readonly [string, string])[]; note?: string }
-interface Moods { kind: 'moods'; key: 'moods'; label: string; note?: string }
+interface Slider { kind: 'slider'; key: Of<number | null>; label: string; min: number; max: number; step: number; unit?: string; note: string }
+interface Toggle { kind: 'toggle'; key: Of<boolean>; label: string; note: string }
+interface Choice { kind: 'choice'; key: 'lights' | 'tips'; label: string; options: readonly (readonly [string, string])[]; note: string }
+interface Moods { kind: 'moods'; key: 'moods'; label: string; note: string }
 export type Control = Slider | Toggle | Choice | Moods;
 
-/** The Difficulty screen's own switches. */
-export const TOGGLES: Toggle[] = [
-  { kind: 'toggle', key: 'moreMoods', label: 'More than two emotions', note: 'All five from the first ride' },
-  { kind: 'toggle', key: 'run', label: 'Guests run to the gate', note: 'Half the time to answer' },
-  { kind: 'toggle', key: 'fastSwitch', label: 'Faster day and night', note: 'The light changes on most floors' },
-];
-
-/** The dev mode screen. The limits also check whatever was saved. */
-export const DEV: { title: string; controls: Control[] }[] = [
-  { title: 'Guests and speed', controls: [
-    { kind: 'slider', key: 'walkPercent', label: 'Walk time, compared with normal', min: 40, max: 250, step: 5, unit: '%', note: 'Higher is slower' },
-    { kind: 'slider', key: 'walkTime', label: 'Fixed walk time', min: 700, max: 6000, step: 50, unit: ' ms', note: 'Replaces the ride’s own time, running and the percentage' },
-    { kind: 'slider', key: 'fastestWalk', label: 'Shortest walk time allowed', min: 700, max: 3000, step: 50, unit: ' ms' },
-    { kind: 'slider', key: 'lessPerStreak', label: `Faster after every ${WALK.streakToSpeedUp} right in a row`, min: 0, max: 300, step: 10, unit: ' ms' },
-    { kind: 'slider', key: 'moreAfterMistake', label: 'Slower after a mistake', min: 0, max: 500, step: 10, unit: ' ms' },
-    { kind: 'moods', key: 'moods', label: 'Emotions', note: 'At least two' },
-    { kind: 'toggle', key: 'clashOnly', label: 'Only guests the two rules disagree on', note: 'Day and night always need different answers' },
-    { kind: 'slider', key: 'maxSameAnswer', label: 'Most of the same answer in a row', min: 2, max: 10, step: 1 },
+/** The dev mode screen: a short name for each control, and what it does in plain words. The limits also check whatever was saved. */
+export const DEV: { title: string; about: string; controls: Control[] }[] = [
+  { title: 'Emotions', about: 'Which moods guests can have', controls: [
+    { kind: 'toggle', key: 'moreMoods', label: 'All emotions', note: 'Shows all five from the first ride. Off: starts with two and adds more in later rides.' },
+    { kind: 'moods', key: 'moods', label: 'Pick emotions', note: 'Uses only the ones you pick, in every ride. Needs at least two. Replaces “All emotions”.' },
   ] },
-  { title: 'Day and night', controls: [
-    { kind: 'choice', key: 'lights', label: 'Light', options: [['mixed', 'Both'], ['day', 'Day only'], ['night', 'Night only']] },
-    { kind: 'slider', key: 'switchChance', label: 'Chance the light changes each floor', min: 0, max: 100, step: 5, unit: '%' },
-    { kind: 'slider', key: 'longestSpell', label: 'Most floors before it must change', min: 1, max: 20, step: 1, note: 'Counted after the floor where it last changed' },
-    { kind: 'slider', key: 'lightFade', label: 'How long the change takes', min: 200, max: 1500, step: 50, unit: ' ms' },
+  { title: 'Guest speed', about: 'How long players have to answer', controls: [
+    { kind: 'toggle', key: 'run', label: 'Running', note: 'Guests run to the gate, so there is half the time to answer.' },
+    { kind: 'slider', key: 'walkPercent', label: 'Walk time', min: 40, max: 250, step: 5, unit: '%', note: 'Makes every walk longer or shorter. 200% gives twice as long to answer.' },
+    { kind: 'slider', key: 'walkTime', label: 'Exact walk time', min: 700, max: 6000, step: 50, unit: ' ms', note: 'Every ride starts with this walk time. Replaces “Running” and “Walk time”.' },
+    { kind: 'slider', key: 'fastestWalk', label: 'Shortest walk', min: 700, max: 3000, step: 50, unit: ' ms', note: 'Guests never reach the gate sooner than this.' },
+    { kind: 'slider', key: 'lessPerStreak', label: 'Speed up', min: 0, max: 300, step: 10, unit: ' ms', note: `Time taken off the walk after every ${WALK.streakToSpeedUp} right answers in a row.` },
+    { kind: 'slider', key: 'moreAfterMistake', label: 'Slow down', min: 0, max: 500, step: 10, unit: ' ms', note: 'Time added to the walk after each mistake.' },
   ] },
-  { title: 'Lift', controls: [
-    { kind: 'slider', key: 'startRide', label: 'Start at ride', min: 1, max: 12, step: 1 },
-    { kind: 'slider', key: 'floors', label: 'Floors in a ride', min: 4, max: 40, step: 1 },
-    { kind: 'slider', key: 'rideTime', label: 'Time between floors', min: 700, max: 4000, step: 50, unit: ' ms', note: 'The light changes halfway' },
-    { kind: 'slider', key: 'gateOpen', label: 'Time the gate takes to open', min: 200, max: 600, step: 20, unit: ' ms', note: 'Changes how soon the face shows, so also the reaction times' },
-    { kind: 'slider', key: 'seed', label: 'Repeat the same guests', min: 0, max: 50, step: 1, note: '0 is random. Any other number always deals the same guests' },
+  { title: 'Day and night', about: 'When the rule switches', controls: [
+    { kind: 'toggle', key: 'fastSwitch', label: 'Fast switching', note: 'The light changes on about three floors in four, from the first ride.' },
+    { kind: 'choice', key: 'lights', label: 'Light', options: [['mixed', 'Both'], ['day', 'Day only'], ['night', 'Night only']], note: 'Pick one light to practise a single rule with no switching.' },
+    { kind: 'slider', key: 'switchChance', label: 'Switch chance', min: 0, max: 100, step: 5, unit: '%', note: 'How likely the light is to change at each floor. Replaces the chance set by “Fast switching”.' },
+    { kind: 'slider', key: 'longestSpell', label: 'Longest wait', min: 1, max: 20, step: 1, note: 'After this many floors in a row without a change, the light always changes.' },
+    { kind: 'slider', key: 'lightFade', label: 'Fade time', min: 200, max: 1500, step: 50, unit: ' ms', note: 'How long the light takes to turn from day to night, or back.' },
   ] },
-  { title: 'Lives and mistakes', controls: [
-    { kind: 'slider', key: 'lives', label: 'Lives', min: 1, max: 5, step: 1 },
-    { kind: 'toggle', key: 'endless', label: 'Never lose a life' },
-    { kind: 'slider', key: 'regain', label: 'Right in a row to win a life back', min: 3, max: 30, step: 1 },
-    { kind: 'toggle', key: 'carryOn', label: 'Carry on after a mistake', note: 'Goes to the next floor and does not restart the ride' },
-    { kind: 'toggle', key: 'shortMistakes', label: 'Short mistake scenes' },
-    { kind: 'toggle', key: 'idleCheck', label: `Ask “Still there?” after ${IDLE_TURNS} missed turns` },
+  { title: 'Answers', about: 'Which guests come to the gate', controls: [
+    { kind: 'toggle', key: 'clashOnly', label: 'Rule clashes only', note: 'Every guest is one that day and night would answer differently, so the light always matters.' },
+    { kind: 'slider', key: 'maxSameAnswer', label: 'Same answer limit', min: 2, max: 10, step: 1, note: 'The most times “Let in” or “Shut” can be right in a row.' },
+    { kind: 'slider', key: 'seed', label: 'Guest order', min: 0, max: 50, step: 1, note: '0 deals new guests each time. Any other number repeats the same guests, to compare players fairly.' },
   ] },
-  { title: 'On screen', controls: [
-    { kind: 'choice', key: 'tips', label: 'Rule reminders', options: [['first', 'New players'], ['always', 'Always'], ['never', 'Never']] },
-    { kind: 'toggle', key: 'showScore', label: 'Show score and streak' },
-    { kind: 'toggle', key: 'readout', label: 'Show live test numbers', note: 'Ride, floor, light, walk time and last reaction time' },
+  { title: 'Ride', about: 'The lift, its floors and its gate', controls: [
+    { kind: 'slider', key: 'startRide', label: 'First ride', min: 1, max: 12, step: 1, note: 'Which ride a shift starts on. Later rides are harder.' },
+    { kind: 'slider', key: 'floors', label: 'Floors', min: 4, max: 40, step: 1, note: 'How many guests to answer in each ride.' },
+    { kind: 'slider', key: 'rideTime', label: 'Travel time', min: 700, max: 4000, step: 50, unit: ' ms', note: 'Time between floors. The light changes halfway through it.' },
+    { kind: 'slider', key: 'gateOpen', label: 'Gate opening', min: 200, max: 600, step: 20, unit: ' ms', note: 'How long the gate takes to open. Slower hides the face for longer, which adds to reaction times.' },
+  ] },
+  { title: 'Lives and mistakes', about: 'What happens after a wrong answer', controls: [
+    { kind: 'slider', key: 'lives', label: 'Lives', min: 1, max: 5, step: 1, note: 'How many a shift starts with.' },
+    { kind: 'toggle', key: 'endless', label: 'Endless lives', note: 'Mistakes never cost a life, so the shift never ends early.' },
+    { kind: 'slider', key: 'regain', label: 'Win a life back', min: 3, max: 30, step: 1, note: 'Right answers in a row needed to get one life back.' },
+    { kind: 'toggle', key: 'carryOn', label: 'Carry on', note: 'A mistake moves on to the next floor. Off: the ride restarts from the top.' },
+    { kind: 'toggle', key: 'shortMistakes', label: 'Skip mistake scenes', note: 'Shows only the reason, without the fight, squash or goodbye scene.' },
+    { kind: 'toggle', key: 'idleCheck', label: 'Away check', note: `Pauses and asks “Still there?” after ${IDLE_TURNS} guests in a row with no answer.` },
+  ] },
+  { title: 'Screen', about: 'What players and testers can see', controls: [
+    { kind: 'choice', key: 'tips', label: 'Rule reminders', options: [['first', 'New players'], ['always', 'Always'], ['never', 'Never']], note: 'Shows the day or night rule above the buttons. New players see it in their first ride if they skipped the story.' },
+    { kind: 'toggle', key: 'showScore', label: 'Score', note: 'Shows points and right answers in a row.' },
+    { kind: 'toggle', key: 'readout', label: 'Live numbers', note: 'Shows ride, floor, light, walk time and last reaction time while playing.' },
   ] },
 ];
 
 export type Level = 'easy' | 'normal' | 'hard';
 /** A level is a whole setup, so choosing one also clears any dev changes. */
 export const atLevel = (level: Level): Setup => ({ ...NORMAL, ...DIFFICULTY.levels[level] });
-/** Without what only dev mode can change. */
-export const withoutDev = (s: Setup): Setup => {
-  const { moreMoods, run, fastSwitch } = s, easy = s.walkPercent === DIFFICULTY.levels.easy.walkPercent;
-  return { ...NORMAL, walkPercent: easy ? s.walkPercent : NORMAL.walkPercent, moreMoods, run, fastSwitch };
-};
-
 /** What differs from the ordinary game, such as "run=true;lives=5". Saved with every turn. Empty when nothing does. */
 export function describe(s: Setup): string {
   return (Object.keys(NORMAL) as (keyof Setup)[])
@@ -125,11 +119,17 @@ export function levelOf(s: Setup): Level | 'custom' {
   return (['easy', 'normal', 'hard'] as const).find((l) => describe(atLevel(l)) === now) ?? 'custom';
 }
 
+/** For when dev mode is turned off: a level is kept, and anything else goes back to normal. */
+export const withoutDev = (s: Setup): Setup => {
+  const level = levelOf(s);
+  return atLevel(level === 'custom' ? 'normal' : level);
+};
+
 /** Anything saved that no longer makes sense falls back to normal. */
 export function checked(saved: unknown): Setup {
   const from = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>, out: Setup = { ...NORMAL };
   const set = (key: keyof Setup, value: unknown) => { (out as unknown as Record<string, unknown>)[key] = value; };
-  for (const c of [...TOGGLES, ...DEV.flatMap((g) => g.controls)]) {
+  for (const c of DEV.flatMap((g) => g.controls)) {
     const v = from[c.key];
     if (c.kind === 'toggle' && typeof v === 'boolean') set(c.key, v);
     if (c.kind === 'slider' && typeof v === 'number' && Number.isFinite(v)) set(c.key, Math.max(c.min, Math.min(c.max, v)));
