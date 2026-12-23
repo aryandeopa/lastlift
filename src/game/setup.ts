@@ -1,7 +1,7 @@
 import { DIFFICULTY, GUESTS, IDLE_TURNS, LIVES, rideConfig, TIMING, WALK, type Light, type RideConfig } from '../config';
 import type { Mood } from './rules';
 
-export const MOODS: readonly Mood[] = ['happy', 'sad', 'angry', 'sleepy', 'scared'];
+export const MOODS: readonly Mood[] = ['happy', 'sad', 'angry', 'calm', 'scared'];
 
 /** Everything a tester can change about a shift. `null` leaves a number to the ride, as in the ordinary game. */
 export interface Setup {

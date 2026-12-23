@@ -64,7 +64,7 @@ describe.each([1, 2, 3, 4, 5, 6, 9])(`ride %i, ${RIDES} generated rides`, (ride)
   });
 
   it('brings in one new emotion each ride from ride 4, and shows every one it has', () => {
-    const want = ['happy', 'sad', 'angry', 'sleepy', 'scared'].slice(0, Math.min(5, Math.max(2, ride - 1)));
+    const want = ['happy', 'sad', 'angry', 'calm', 'scared'].slice(0, Math.min(5, Math.max(2, ride - 1)));
     expect([...new Set(turns.map((t) => t.guest.mood))].sort()).toEqual([...want].sort());
     for (const mood of want) expect(share(turns, (t) => t.guest.mood === mood)).toBeCloseTo(1 / want.length, 1);
   });

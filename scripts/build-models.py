@@ -7,7 +7,7 @@ from mathutils import Matrix, Vector
 OUT = sys.argv[sys.argv.index('--') + 1]
 os.makedirs(OUT, exist_ok=True)
 W = bpy.data.scenes.new('_build')
-MOODS = ('happy', 'sad', 'angry', 'sleepy', 'scared')
+MOODS = ('happy', 'sad', 'angry', 'calm', 'scared')
 SPREAD = math.radians(45)          # arms are modelled held out, so sleeves and body join cleanly
 SHOULDER = Vector((0.2, 0, 1.07))  # mirrored for the other side
 
@@ -189,7 +189,7 @@ def build(kind, moods):
     return made
 
 def more_faces(kind, faces, made, name, skin):
-    """Sleepy and scared, from the same kit of parts."""
+    """Calm and scared, from the same kit of parts."""
     wide = .125 if kind == 'Mutant' else .1; front = -.022 if kind == 'Mutant' else 0; top = 1.42
     brow = next(o for o, h, lo, hi, s, e in faces['happy'] if lo[2] > 1.5 and hi[2] - lo[2] < .07 and o.data.materials[0].name.endswith('_r70_m0'))
     dark, tooth, tear = (paint('G_' + n, linear(n[:6]), r) for n, r in (('4A0F1C_r40_m0', .4), ('FFFDF6_r20_m0', .2), ('BFE8FF_r3_m0_e25', .03)))
@@ -198,23 +198,22 @@ def more_faces(kind, faces, made, name, skin):
     for s, side in ((1, 'L'), (-1, 'R')):
         for o, h, lo, hi, sd, eye in faces['happy']:
             if sd != side or not eye: continue
-            for mood, size, drop in (('scared', .62, 0), ('sleepy', .95, -.012)):
+            for mood, size, drop in (('scared', .62, 0), ('calm', 1, 0)):
                 me = o.data.copy(); c = Vector(((lo[0] + hi[0]) / 2 if h == 'FFFFFF' else wide * s, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2 if h != 'FFFFFF' else 1.45))
                 c = Vector((wide * s, c.y, 1.45))
                 me.transform(Matrix.Translation(c + Vector((0, -.002, drop))) @ Matrix.Diagonal((size, 1, size, 1)) @ Matrix.Translation(-c)); add(mood, me, o.data.materials[0], 'eye', side)
-        white = Vector((wide * s, -.215 + front, 1.45)); r = .0765 if kind == 'Mutant' else .0745
-        # heavy lids: the upper part of a ball just bigger than the eye
-        lid = bmesh.new(); bmesh.ops.create_uvsphere(lid, u_segments=32, v_segments=20, radius=r)
-        tilt = Vector((.1 * s, .3, 1)).normalized()
-        bmesh.ops.bisect_plane(lid, geom=lid.verts[:] + lid.edges[:] + lid.faces[:], plane_co=(0, 0, -.022), plane_no=tilt, clear_inner=True)
-        me = bpy.data.meshes.new('lid'); lid.transform(Matrix.Translation(white)); lid.to_mesh(me); lid.free()
-        o = put(me, lidmat, name('sleepy', 'head', side)); finish(o, ('SOLIDIFY', dict(thickness=.007, offset=1))); made.append(o)
         y = front - .205
-        add('sleepy', tube([(s * (wide + .068), y + .012, top + .104), (s * wide, y - .012, top + .124), (s * (wide - .062), y - .03, top + .122)], (.009, .02, .015), 14, 12), brow.data.materials[0])
+        # Relaxed lids: a sliver of a ball just bigger than the eye. Without them the open eyes stare.
+        white = Vector((wide * s, -.215 + front, 1.45)); lid = bmesh.new()
+        bmesh.ops.create_uvsphere(lid, u_segments=32, v_segments=20, radius=.0765 if kind == 'Mutant' else .0745)
+        bmesh.ops.bisect_plane(lid, geom=lid.verts[:] + lid.edges[:] + lid.faces[:], plane_co=(0, 0, .024), plane_no=Vector((0, .3, 1)).normalized(), clear_inner=True)
+        me = bpy.data.meshes.new('lid'); lid.transform(Matrix.Translation(white)); lid.to_mesh(me); lid.free()
+        o = put(me, lidmat, name('calm', 'head', side)); finish(o, ('SOLIDIFY', dict(thickness=.007, offset=1))); made.append(o)
+        # Level brows at rest, right between the raised and the frowning ones.
+        add('calm', tube([(s * (wide + .066), y + .014, top + .134), (s * wide, y - .002, top + .146), (s * (wide - .06), y - .016, top + .14)], (.009, .018, .014), 14, 12), brow.data.materials[0])
         add('scared', tube([(s * (wide + .07), y + .02, top + .128), (s * wide, y + .006, top + .185), (s * (wide - .06), y - .008, top + .215)], (.009, .019, .016), 14, 12), brow.data.materials[0])
-    # sleepy: mouth hanging a little open and a drop at the corner
-    add('sleepy', ball((-.004, front - .218, 1.252), (.034, .022, .019), 24), dark)
-    add('sleepy', joined([ball((.034, front - .231, 1.226), (.012, .009, .017), 16), tube([(.034, front - .23, 1.23), (.03, front - .23, 1.252)], (.009, .003), 12, 4)]), tear)
+    # calm: a closed mouth, neither up nor down at the corners, and nothing else
+    add('calm', tube([(x, front - .229 + 2.4 * x * x, 1.258) for x in (-.054, -.027, 0, .027, .054)], (.007, .0105, .011, .0105, .007), 14, 16), dark)
     # scared: mouth wide open, and a drop of sweat on the brow
     add('scared', ball((0, front - .212, 1.245), (.058, .03, .05), 28), dark)
     add('scared', ball((0, front - .226, 1.276), (.04, .018, .011), 20), tooth)

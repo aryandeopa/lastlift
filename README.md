@@ -122,7 +122,7 @@ Chosen while building:
 - Winning a ride always earns at least one star.
 - A third turn in a row with no press is dropped, and the game asks "Still there?". Otherwise it would always end the shift first.
 - Pausing throws the current guest away and a new one comes, so pausing to think does not help.
-- New emotions join one ride at a time: happy and sad first, angry from ride 4, sleepy from ride 5, scared from ride 6. The brief had only angry, from ride 6. Posture always says the same as the face.
+- New emotions join one ride at a time: happy and sad first, angry from ride 4, calm from ride 5, scared from ride 6. The brief had only angry, from ride 6. Calm is the neutral one: level brows, a flat closed mouth and an upright, even walk. Posture always says the same as the face.
 - Nobody can see the next guest until the gate opens. It has a solid brass middle, and the guest is not drawn at all until then, so no shadow or reflection gives them away. As the gate starts to open they set off, the buttons go live and the clock starts, all on the same frame. The brief had guests appear 300 to 800 ms after landing. To keep the light in view for long enough first, rides between floors last 900 to 1,500 ms.
 - After a Let in, the two in the lift change places as it sets off. The earlier passenger waits by the gate with their back to us, and gets off to the left as it opens, never in front of the new guest. So the clock starts the same way on every floor.
 - The first shift opens with a short story and one untimed try at each rule. It can be skipped, and watched again from the title. Nothing in it is scored or saved. Finish it and the rides give no more tips. Skip it and the first ride shows the rule for each floor in one line.
@@ -136,7 +136,7 @@ Chosen while building:
 - The rule for the light is never shown during a normal shift. The opening story teaches it. Dev controls can show it on every floor.
 - The lift floor is midnight marble with inlaid brass fans, an ivory star and a few chips, not the checkered tiles in the lift model.
 - The interface follows the hotel (old brass and enamel, a little crooked and chipped, with Galindo and Caesar Dressing lettering) instead of the plain black and white in the brief. Lives are hotel key tags, and the score sits in a floor-counter plate at the top centre.
-- The characters and the hotel are rebuilt from the Blender file by `scripts/build-models.py`, with joined sleeves, rounded hands, new sleepy and scared faces, and a tidied but crooked roof sign. Run it on a copy of the file: `Blender -b copy.blend -P scripts/build-models.py -- <rebuilt>`. `Lift_shaft.glb` and `Mutant_slightly_sad.glb` are not used.
+- The characters and the hotel are rebuilt from the Blender file by `scripts/build-models.py`, with joined sleeves, rounded hands, new calm and scared faces, and a tidied but crooked roof sign. Run it on a copy of the file: `Blender -b copy.blend -P scripts/build-models.py -- <rebuilt>`. `Lift_shaft.glb` and `Mutant_slightly_sad.glb` are not used.
 - Mutants have long elf-like ears in place of the horns and spiky fins in the Blender file, which looked angry whatever the face said. Add a name after the output folder, such as `Mutant`, to rebuild only that character.
 
 ## Recorded data

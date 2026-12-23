@@ -155,7 +155,7 @@ export const BODY = {
   manner: {
     happy: { lean: -0.03, nod: -0.02, tilt: 0.05, swing: 1.25, stamp: 1.25, crouch: 0, arm: 0, elbowsOut: 0.1, bend: 0.3, shiver: 0 },
     sad: { lean: 0.07, nod: 0.05, tilt: 0.02, swing: 0.55, stamp: 0.7, crouch: 0.004, arm: -0.05, elbowsOut: 0.02, bend: 0.1, shiver: 0 },
-    sleepy: { lean: 0.1, nod: 0.1, tilt: 0.09, swing: 0.4, stamp: 0.55, crouch: 0.012, arm: -0.08, elbowsOut: 0, bend: 0.06, shiver: 0 },
+    calm: { lean: 0, nod: 0, tilt: 0, swing: 0.9, stamp: 1, crouch: 0, arm: 0, elbowsOut: 0.04, bend: 0.15, shiver: 0 },
     scared: { lean: -0.05, nod: 0.01, tilt: 0.015, swing: 0.5, stamp: 0.8, crouch: 0.022, arm: -0.35, elbowsOut: -0.02, bend: 1.5, shiver: 0.03 },
     angry: { lean: 0.09, nod: 0.02, tilt: 0.01, swing: 0.9, stamp: 1.5, crouch: 0.008, arm: 0.12, elbowsOut: 0.14, bend: 0.85, shiver: 0 },
   },
@@ -246,8 +246,8 @@ export const RIDES: RideConfig[] = [
   { floors: [6, 6], switchChance: 0.4, switches: [2, 2], walkTime: 3000, moods: ['happy', 'sad'] },
   { floors: [12, 18], switchChance: 0.45, walkTime: 2000, moods: ['happy', 'sad'] },
   { floors: [12, 18], switchChance: 0.5, walkTime: 1900, moods: ['happy', 'sad', 'angry'] },
-  { floors: [12, 18], switchChance: 0.55, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'sleepy'] },
-  { floors: [12, 18], switchChance: 0.6, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'sleepy', 'scared'] },
+  { floors: [12, 18], switchChance: 0.55, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'calm'] },
+  { floors: [12, 18], switchChance: 0.6, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'calm', 'scared'] },
 ];
 /** The Difficulty screen. Dev mode can change much more, see src/game/setup.ts. */
 export const DIFFICULTY = {

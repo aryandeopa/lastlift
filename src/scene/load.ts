@@ -9,7 +9,7 @@ import { makeTwins, skipUnseen } from './far';
 
 const PEOPLE = ['Human_man', 'Human_woman', 'Mutant', 'Operator'] as const;
 export const FILES = ['Hotel', 'Lift', 'Lobby_day', 'Lobby_night', ...PEOPLE] as const;
-const MOODS: readonly Mood[] = ['happy', 'sad', 'angry', 'sleepy', 'scared'];
+const MOODS: readonly Mood[] = ['happy', 'sad', 'angry', 'calm', 'scared'];
 export const EVERYONE = (['Human_man', 'Human_woman', 'Mutant'] as const).flatMap((body) => MOODS.map((mood): CharacterModel => `${body}_${mood}`));
 /** A body and the face it wears. */
 export type ModelName = CharacterModel | 'Operator_happy';

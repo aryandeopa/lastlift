@@ -1,7 +1,7 @@
 import type { Light } from '../config';
 
 export type Kind = 'human' | 'mutant';
-export type Mood = 'happy' | 'sad' | 'angry' | 'sleepy' | 'scared';
+export type Mood = 'happy' | 'sad' | 'angry' | 'calm' | 'scared';
 export type Answer = 'letIn' | 'shut';
 export interface Face { kind: Kind; mood: Mood }
 
