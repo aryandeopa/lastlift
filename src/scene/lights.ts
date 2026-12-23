@@ -11,6 +11,14 @@ const RED = new Color().setRGB(1, 0.05, 0.03);
 interface Lamp { readonly color: RGB; readonly intensity: number }
 const linear = (c: RGB) => new Color().setRGB(c[0], c[1], c[2]);
 
+/** three.js never makes these pictures smaller than 256 a side. Ours can be: the room is simple and the brass is not a mirror. */
+function reflections(renderer: WebGLRenderer) {
+  const gen = new PMREMGenerator(renderer), inner = gen as unknown as { _setSize?: unknown; _cubeSize: number };
+  if (typeof inner._setSize !== 'function') throw new Error('three.js reflection maker moved');
+  inner._setSize = () => { inner._cubeSize = RENDER.surroundings; };
+  return gen;
+}
+
 /** One rig for both palettes: changing the light only changes numbers, never recompiles shaders. */
 export class LightRig {
   readonly group = new Group();
@@ -31,8 +39,9 @@ export class LightRig {
   constructor(private renderer: WebGLRenderer, private scene: Scene) {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(RENDER.shadowMap, RENDER.shadowMap);
+    // Just wide enough for the lift and the lobby, so no detail is spent on what is never seen.
     // The near plane sits just outside the lobby window, which keeps the skyline from blocking the sun.
-    Object.assign(this.sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.1, far: 18 });
+    Object.assign(this.sun.shadow.camera, { left: -3.7, right: 5, top: 4.6, bottom: -3.9, near: 0.1, far: 18 });
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
     this.sun.shadow.radius = 1.5;
@@ -97,9 +106,9 @@ export class LightRig {
 
   /** Swaps the painted reflections for real pictures of the empty lift and lobby. */
   photograph(dress: (light: Light) => void, lobby: Record<Light, MeshStandardMaterial[]>) {
-    const target = new WebGLCubeRenderTarget(256, { type: HalfFloatType });
+    const target = new WebGLCubeRenderTarget(RENDER.surroundings, { type: HalfFloatType });
     const camera = new CubeCamera(0.05, 60, target);
-    const gen = new PMREMGenerator(this.renderer);
+    const gen = reflections(this.renderer);
     const shoot = (from: readonly number[]) => {
       camera.position.fromArray(from);
       camera.update(this.renderer, this.scene);
@@ -139,7 +148,7 @@ export class LightRig {
     };
     for (const x of [-1.6, 0, 1.6]) panel(1.4, 2, E.window, x, 0.4, -5.9);
     panel(1.4, 1.4, E.lamp, 0, 1.95, 1.5, Math.PI / 2);
-    const gen = new PMREMGenerator(this.renderer);
+    const gen = reflections(this.renderer);
     const made = gen.fromScene(room, 0.02);
     gen.dispose();
     this.painted.push(made);

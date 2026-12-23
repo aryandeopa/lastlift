@@ -337,7 +337,10 @@ export const FAR = {
 };
 
 export const RENDER = {
-  shadowMap: 2048,
+  /** Pixels along one side of the sun's shadow picture. */
+  shadowMap: 1024,
+  /** The same for each side of the pictures of the room that shiny things reflect. */
+  surroundings: 128,
 };
 
 /** Haze by day, and low mist by night. Colours are linear RGB. */
