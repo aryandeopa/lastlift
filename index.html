@@ -23,6 +23,7 @@
         </button>
       </div>
     </div>
+    <p id="readout" hidden></p>
     <p id="lesson" role="status" hidden></p>
     <p id="warning" role="alert" hidden></p>
     <div id="story" hidden>
@@ -41,6 +42,7 @@
       <h1 class="unseen">Last Lift</h1>
       <div class="board">
         <button type="button" id="start" class="plain" data-first>Start shift</button>
+        <button type="button" id="open-difficulty" class="quiet">Difficulty: <span id="level-name">Normal</span></button>
         <div class="pair">
           <button type="button" id="replay" class="quiet" hidden>Story</button>
           <button type="button" id="title-settings" class="quiet">Settings</button>
@@ -61,7 +63,29 @@
         <h2>Settings</h2>
         <label class="row">Sound<input type="checkbox" role="switch" id="set-sound" data-first /></label>
         <label class="row">Reduce flicker and motion<input type="checkbox" role="switch" id="set-calm" /></label>
-        <button type="button" id="close-settings" class="plain">Done</button>
+        <label class="row"><span>Dev mode<small>Extra controls for testing</small></span><input type="checkbox" role="switch" id="set-dev" /></label>
+        <button type="button" class="quiet dev-only" data-open-dev hidden>Dev controls</button>
+        <button type="button" class="plain" data-back>Done</button>
+      </div>
+    </section>
+    <section id="difficulty" class="cover" hidden>
+      <div class="panel">
+        <h2>Difficulty</h2>
+        <div id="levels" class="chips" role="group" aria-label="Level"></div>
+        <div id="toggles"></div>
+        <button type="button" class="quiet dev-only" data-open-dev hidden>Dev controls</button>
+        <button type="button" class="plain" data-back data-first>Done</button>
+      </div>
+    </section>
+    <section id="dev" class="cover" hidden>
+      <div class="panel wide">
+        <h2>Dev controls</h2>
+        <p class="note">For testing. Every turn is saved with the settings used. A change made during a shift starts a new one.</p>
+        <div id="dev-controls"></div>
+        <div class="foot">
+          <button type="button" id="dev-reset" class="quiet">Reset all</button>
+          <button type="button" class="plain" data-back data-first>Done</button>
+        </div>
       </div>
     </section>
     <section id="won" class="ending" hidden>

@@ -113,6 +113,17 @@ def bounds(me):
 
 # ---------- one character, with every face ----------
 def is_eye(h, r): return h in ('F7F4EE', 'FFFFFF', '120C0E') or r == 10
+def horn_or_fin(mat, lo, hi):
+    """The mutants in the file have horns and spiky fins, which look angry whatever the face says."""
+    return mat.name.startswith(('G_E6CF9C', 'G_A9844A')) or mat.name.startswith('G_2A8A5B') and max(-lo[0], hi[0]) > .5
+def elf_ear(s, inside):
+    """A long soft ear, out and a little up. `inside` is the darker hollow in the front of it."""
+    path = [(.27, .0, 1.4), (.36, .005, 1.435), (.46, .02, 1.5), (.585, .045, 1.6)]
+    me = tube(path, (.062, .088, .062, .012), 20, 16) if not inside else tube([(.335, 0, 1.427), (.385, .003, 1.45), (.45, .015, 1.494), (.53, .03, 1.556)], (.03, .05, .036, .007), 16, 12)
+    # Flat like an ear, and turned a little to the front.
+    me.transform(Matrix.Diagonal((1, .42, 1, 1))); me.transform(Matrix.Translation((0, -.02 if inside else 0, 0)))
+    if s < 0: me.transform(Matrix.Diagonal((-1, 1, 1, 1))); me.flip_normals()
+    return me
 def build(kind, moods):
     S = bpy.data.scenes['Models']
     for w in bpy.context.window_manager.windows: w.scene = S
@@ -145,6 +156,7 @@ def build(kind, moods):
         else:
             r = int(re.search(r'_r(\d+)', mat.name + '_r0').group(1)); eye = is_eye(h, r) and hi[0] - lo[0] < .17 and abs(x) > .05 and lo[2] > 1.36
             if common and not first: continue
+            if kind == 'Mutant' and horn_or_fin(mat, lo, hi): continue
             o = put(me, mat, name('all' if common else mood, 'eye' if eye else 'head', side))
             made.append(o)
             if not common: faces[mood].append((o, h, lo, hi, side, eye))
@@ -169,6 +181,10 @@ def build(kind, moods):
         leg = [(.088 * s, 0, .72), (.098 * s, 0, .55), (.1 * s, -.004, .38), (.101 * s, 0, .22), (.101 * s, .004, .075)]
         made.append(put(tube(leg, (.108, .102, .092, .084, .087), 26, 26, False), legs, name('all', 'leg', 'L' if s > 0 else 'R')))
     made.append(put(ball((0, 0, .68), (.2, .125, .085), 28), legs, name('all', 'body')))
+    if kind == 'Mutant':
+        for s, side in ((1, 'L'), (-1, 'R')):
+            made.append(put(elf_ear(s, False), skin, name('all', 'head', side)))
+            made.append(put(elf_ear(s, True), paint('G_2A8A5B_r50_m0', linear('2A8A5B'), .5), name('all', 'head', side)))
     if len(moods) > 1: more_faces(kind, faces, made, name, skin)
     return made
 
@@ -214,7 +230,12 @@ def save(file, objs):
     print('BUILT', file, len(objs), 'parts', sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons), 'triangles', flush=True)
     for o in list(objs): bpy.data.objects.remove(o)
 
-for kind, moods in (('Human_man', MOODS[:3]), ('Human_woman', MOODS[:3]), ('Mutant', MOODS[:3]), ('Operator', MOODS[:1])): save(kind + '.glb', build(kind, moods))
+# With more names after the folder, only those are built, and not the hotel.
+ONLY = sys.argv[sys.argv.index('--') + 2:]
+for kind, moods in (('Human_man', MOODS[:3]), ('Human_woman', MOODS[:3]), ('Mutant', MOODS[:3]), ('Operator', MOODS[:1])):
+    if not ONLY or kind in ONLY: save(kind + '.glb', build(kind, moods))
+
+if ONLY: sys.exit()
 
 # ---------- the hotel: its old tube sign, a few knocks, and windows in the skyline ----------
 S = bpy.data.scenes['BG_Hotel']

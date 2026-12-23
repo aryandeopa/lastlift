@@ -2,7 +2,7 @@ import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomToneMapping, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import { CAMERA, COLORS, FINISH, Light, PLACE, QUALITY, ROW, TRAVEL, Vec3 } from '../config';
+import { CAMERA, COLORS, FINISH, Light, LIGHTS, PLACE, QUALITY, ROW, TRAVEL, Vec3 } from '../config';
 import type { Answer } from '../game/rules';
 import { Finish, lacquer, Mirror } from './finish';
 import { LightRig } from './lights';
@@ -51,6 +51,8 @@ export class Stage {
   private bodyLight = { value: lampLight(0) };
   private lobbyPolish = { value: 1 };
   private liftPolish = { value: 1 };
+  /** The glowing ring in the lift's ceiling. */
+  private bulb!: MeshStandardMaterial;
   private quality = 0;
   private menu = false;
   private menuStep = 0;
@@ -101,10 +103,11 @@ export class Stage {
     eachMesh(lift, (mesh, material) => {
       if (material.name.startsWith('G_Tile')) mesh.visible = false;
       if (material.name.startsWith('G_D9A441')) brass = material;
+      if (material.name.startsWith('G_FFE6B5')) this.bulb = material;
       const gloss = FINISH.lacquer[material.name.slice(0, 8)];
       if (gloss) lacquer(material, gloss, this.bodies, this.bodyLight);
     });
-    if (!brass) throw new Error('Lift.glb has no brass');
+    if (!brass || !this.bulb) throw new Error('Lift.glb has no brass or no lamp');
     const floor = marble();
     this.mirror.polish(floor.stone, floor.material, this.liftPolish, this.bodies);
     this.scene.add(floor.group);
@@ -205,6 +208,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
   blendLight(t: number) {
     this.lightAt = t;
     this.bodyLight.value.copy(lampLight(t));
+    this.bulb.emissive.setRGB(...LIGHTS.day.bulb).lerp(NIGHT_BULB, t);
     this.rig.blend(t, this.dim, this.red);
   }
 
@@ -391,6 +395,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
 }
 
 const CLOSE = new Vector3();
+const NIGHT_BULB = new Color().setRGB(...LIGHTS.night.bulb);
 let blob: MeshBasicMaterial | undefined;
 /** A soft dark patch under the feet, so nobody seems to float. */
 function contactShadow() {

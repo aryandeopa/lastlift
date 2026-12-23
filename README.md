@@ -31,11 +31,25 @@ Run `npm run build` and upload the contents of `dist/` to any static host. Addre
 
 Tap or click the buttons on screen or in the lift. On a keyboard, `←` or `A` lets the guest in, `→` or `D` shuts the doors, and `Esc` pauses.
 
+## Difficulty and dev mode
+
+Difficulty, on the start screen, has three levels and three switches. Easy gives 40% more time to answer. Normal is the game as described here. Hard turns all three switches on:
+
+| Switch | Effect |
+|---|---|
+| More than two emotions | All five emotions from the first ride |
+| Guests run to the gate | Half the walk time, but never under 900 ms |
+| Faster day and night | The light changes on about three floors in four, and always by the third |
+
+Settings has a Dev mode switch, for testing. It adds Dev controls, with a control for nearly everything about a shift, and a Results button on the start and shift-over screens. Changes made while paused start a new shift on the same ride. Choosing a level or turning dev mode off clears whatever was changed there.
+
+The controls and their limits are listed in `src/game/setup.ts`. The levels are `DIFFICULTY` in `src/config.ts`.
+
 ## Address options
 
 | Option | Effect |
 |---|---|
-| `?ride=4` | Starts at that ride, without the story |
+| `?ride=4` | Starts at that ride, without the story. Wins over the dev control |
 | `?seed=5` | Deals the same guests every time |
 | `?research=1` | Adds a Results link on the title and shift-over screens |
 
@@ -52,6 +66,7 @@ Everything you can tune is in `src/config.ts`. Save the file while `npm run dev`
 | Points, streaks and the speed bonus | `POINTS` |
 | Lives | `LIVES` |
 | Length of each step of a turn | `TIMING` |
+| Difficulty levels, running and faster light changes | `DIFFICULTY` |
 | Limits on repeated answers and turns without a switch | `GUESTS` |
 | Hoodie and button colours | `COLORS` |
 | Day and night lighting | `LIGHTS` |
@@ -98,6 +113,8 @@ Chosen while building:
 - Lives, score and streak carry into the next ride. "Try again" sets the score back to 0.
 - The 5th and 10th correct answers in a row are the first to score ×2 and ×3. The multiplier also covers the bonus points.
 - The speed bonus starts after three correct answers in a ride.
+- Guests who run lean in and pump their arms, with their hands below the mouth. The face and head still follow the mood.
+- "Faster day and night" means the light changes on more floors. How long each change takes is a dev control.
 - Winning a ride always earns at least one star.
 - A third turn in a row with no press is dropped, and the game asks "Still there?". Otherwise it would always end the shift first.
 - Pausing throws the current guest away and a new one comes, so pausing to think does not help.
@@ -111,9 +128,11 @@ Chosen while building:
 - Large, sharp screens are drawn slightly softer than their full resolution, because bloom and reflections would otherwise be too slow. Slow devices lose bloom and bounced light first, then floor reflections. The main menu is drawn sharper than a ride, and steps down by itself on slow devices.
 - "Ray tracing" here means rays traced in ordinary shaders: soft shadows and reflections of people in the lift's walls and floor, and light bounced between nearby things. The haze is only a few still, see-through sheets hung in the lobby. Nothing in it moves or is worked out live. Full ray tracing would be too slow for phones.
 - The gate is grand hotel brass, kept to simple shapes: solid doors with a star, rays and fans to match the lift's floor, under an open sunburst arch and between open side panels. Through those the old lobby, the shaft wall and the next lobby can be seen going past. In calm mode the view fades to dark and back instead.
+- The lift's own lamps change with the light: golden by day, moonlight blue by night. The brief kept them warm in both, but the gate now hides most of the lobby, so the change was easy to miss.
 - The lift floor is midnight marble with inlaid brass fans, an ivory star and a few chips, not the checkered tiles in the lift model.
 - The interface follows the hotel (old brass and enamel, a little crooked and chipped, with Galindo and Caesar Dressing lettering) instead of the plain black and white in the brief. Lives are hotel key tags, and the score sits in a floor-counter plate at the top centre.
 - The characters and the hotel are rebuilt from the Blender file by `scripts/build-models.py`, with joined sleeves, rounded hands, new sleepy and scared faces, and a tidied but crooked roof sign. Run it on a copy of the file: `Blender -b copy.blend -P scripts/build-models.py -- <rebuilt>`. `Lift_shaft.glb` and `Mutant_slightly_sad.glb` are not used.
+- Mutants have long elf-like ears in place of the horns and spiky fins in the Blender file, which looked angry whatever the face said. Add a name after the output folder, such as `Mutant`, to rebuild only that character.
 
 ## Recorded data
 
@@ -123,6 +142,7 @@ Each answered turn is saved in the browser's IndexedDB on the player's own devic
 - `cueTime` runs from the middle of the light change to that same frame. `previewTime` is how long the guest could be seen before it, and is always 0 now.
 - `timingVersion` is 2 for turns timed this way. Turns saved before that count as 1: their guests could be seen through the gate before the clock started, for longer after a Let in. The Results page leaves them out of reaction time and switch cost, and says how many there are. They still count for accuracy.
 - `passengerChanged` marks turns after a Let in, when someone is getting off as the guest appears. Consider comparing those apart.
+- `difficulty` is easy, normal, hard or custom. `setup` lists every setting that was not as in the ordinary game, such as `run=true;lives=5`, and is empty when none was. Turns saved before there were difficulties count as normal. When turns with different settings are on the device, the Results page can show one set at a time. Do not average across them.
 - `worstFrame` is the longest gap between frames during the turn. Consider leaving out turns where it is high.
 - The figures leave out the first turn of a ride, turns after a mistake or pause, and times under 200 ms.
 - Switch cost uses ride 3 onwards. Each direction is compared with repeat turns in the light it switches to.

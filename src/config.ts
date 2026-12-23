@@ -53,7 +53,7 @@ export const PLACE = {
   guestStart: [0.18, 0, -2.6] as Vec3,
   nearestStartZ: -0.85,
   minFacePx: 80,
-  /** Chin to crown, without hair or horns. */
+  /** Chin to crown, without hair. */
   headHeight: 0.64,
   faceForward: 0.3,
   guestEnd: [0.18, 0, -0.15] as Vec3,
@@ -101,6 +101,8 @@ export const TIMING = {
   squish: { into: 170, shutBy: 430, popAt: 1250, outBy: 1650, lasts: 2300 },
   /** The right guest shut out: they run to the gate and hold on, then the lift leaves without them. */
   shutOut: { reach: 620, leaves: 1500, lasts: 2850 },
+  /** Any mistake, when the scenes are turned off in dev mode. */
+  shortMistake: 900,
   mistakeFade: 350,
   /** A moment with the doors shut before a ride's first floor. */
   settle: 500,
@@ -136,6 +138,8 @@ export const BODY = {
   grip: { up: -1.15, aside: 0.62, elbow: -0.55 },
   /** Step length at a crawl, how much longer it gets per metre a second, and the longest. Feet never slide. */
   step: { from: 0.15, perSpeed: 0.27, most: 0.8 },
+  /** Someone in a hurry: bent elbows pumping, leaning in, feet picked up. Hands stay below the mouth, so the mood is as easy to read. */
+  run: { swing: 0.6, elbow: 1.2, lean: 0.12, lift: 0.07 },
   /** How far a planted foot trails before it has to lift. */
   reach: 0.25,
   lift: 0.05,
@@ -246,6 +250,18 @@ export const RIDES: RideConfig[] = [
   { floors: [12, 18], switchChance: 0.55, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'sleepy'] },
   { floors: [12, 18], switchChance: 0.6, walkTime: 1750, moods: ['happy', 'sad', 'angry', 'sleepy', 'scared'] },
 ];
+/** The Difficulty screen. Dev mode can change much more, see src/game/setup.ts. */
+export const DIFFICULTY = {
+  levels: {
+    easy: { walkPercent: 140 },
+    normal: {},
+    hard: { moreMoods: true, run: true, fastSwitch: true },
+  },
+  /** Share of the usual walk time when guests run. */
+  run: 0.5,
+  fastSwitch: { chance: 0.75, longestSpell: 2 },
+};
+
 /** Walk time in milliseconds. The minimum still needs testing with real players. */
 export const WALK = {
   minimum: 900,
@@ -287,29 +303,33 @@ export const COLORS = {
 /**
  * Light rig. Positions, directions and colours come from the lights in the
  * original staged Blender scenes. Colours here are linear RGB.
+ * The gate hides most of the lobby, so the lift's own lamps say which it is: golden by day, turned down to moonlight blue by night.
+ * `bulb` is the glowing ring in the lift's ceiling.
  */
 export const LIGHTS = {
   day: {
-    exposure: 1.0,
+    exposure: 1.1,
+    bulb: [1, 0.62, 0.24],
     sun: { color: [1, 0.5, 0.14], intensity: 9, dir: [-0.138, -0.368, 0.92] },
     window: { color: [1, 0.5, 0.12], intensity: 36 },
     lobby: { color: [1, 0.76, 0.4], intensity: 8 },
     sconce: { color: [1, 0.434, 0.117], intensity: 0.56 },
     front: { color: [1, 0.72, 0.42], intensity: 10 },
-    ceiling: { color: [1, 0.651, 0.323], intensity: 12.7 },
+    ceiling: { color: [1, 0.68, 0.32], intensity: 16 },
     guestFace: { color: [1, 0.8, 0.56], intensity: 15 },
     env: { room: [0.13, 0.06, 0.018], floor: [0.07, 0.02, 0.006], window: [2.2, 1.05, 0.28], lamp: [4, 2.6, 1.3], intensity: 1 },
   },
   night: {
-    exposure: 1.41,
+    exposure: 1.32,
+    bulb: [0.2, 0.42, 1],
     sun: { color: [0.275, 0.434, 1], intensity: 3.2, dir: [-0.135, -0.414, 0.9] },
     window: { color: [0.156, 0.292, 1], intensity: 60 },
     lobby: { color: [0.205, 0.275, 1], intensity: 11 },
     sconce: { color: [1, 0.434, 0.117], intensity: 1.1 },
-    front: { color: [0.55, 0.6, 1], intensity: 9 },
-    ceiling: { color: [1, 0.584, 0.254], intensity: 11 },
+    front: { color: [0.42, 0.55, 1], intensity: 10 },
+    ceiling: { color: [0.2, 0.36, 1], intensity: 14 },
     guestFace: { color: [0.65, 0.75, 1], intensity: 9 },
-    env: { room: [0.045, 0.032, 0.06], floor: [0.03, 0.018, 0.035], window: [0.25, 0.42, 1.3], lamp: [4, 2.6, 1.3], intensity: 1 },
+    env: { room: [0.045, 0.032, 0.06], floor: [0.03, 0.018, 0.035], window: [0.25, 0.42, 1.3], lamp: [0.9, 1.7, 4], intensity: 1 },
   },
 } as const;
 
@@ -332,7 +352,7 @@ export const FAR = {
   least: 200,
   share: 0.12,
   error: 0.012,
-  /** Metres from someone's waist to their furthest fingertip or horn, in any pose. */
+  /** Metres from someone's waist to their furthest fingertip or ear, in any pose. */
   personReach: 1.5,
   /** Half the doorway, and how much wider the view gets per metre beyond it, from the nearest place the camera goes. */
   lobby: { doorway: 1.1, spread: 0.42 },

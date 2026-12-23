@@ -1,12 +1,13 @@
 import type { Light } from '../config';
 import type { Answer, Kind, Mood } from '../game/rules';
+import type { Level } from '../game/setup';
 
 export type InputType = 'keyboard' | 'mouse' | 'touch' | 'pen';
 
 /** 1: guests could be seen through the gate before the clock started. 2: a solid gate hides them until it does. */
 export const TIMING_VERSION = 2;
-/** Turns saved before there was a version count as 1. */
-export const withVersion = (turn: TurnRecord): TurnRecord => ({ ...turn, timingVersion: turn.timingVersion ?? 1 });
+/** Turns saved before there was a version count as 1, and before there were difficulties as normal. */
+export const withVersion = (turn: TurnRecord): TurnRecord => ({ ...turn, timingVersion: turn.timingVersion ?? 1, difficulty: turn.difficulty ?? 'normal', setup: turn.setup ?? '' });
 
 /** One answered turn. Times are in milliseconds. */
 export interface TurnRecord {
@@ -42,6 +43,9 @@ export interface TurnRecord {
   /** The game was paused, or a guest was thrown away, just before this turn. */
   afterPause: boolean;
   worstFrame: number;
+  difficulty: Level | 'custom';
+  /** Every setting that was not as in the ordinary game, such as "run=true;lives=5". Empty for none. */
+  setup: string;
   input: InputType | 'none';
   screenWidth: number;
   screenHeight: number;

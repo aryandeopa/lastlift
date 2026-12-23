@@ -16,6 +16,8 @@ export interface Motion {
   heading: readonly [x: number, z: number];
   /** 0 is standing, 1 is walking. */
   walking: number;
+  /** 0 to 1: how much of that is a run. */
+  run: number;
   /** Knees bent under extra weight, in metres. */
   brace: number;
   /** 0 to 1: arms up and cheering, and arms out and quarrelling. */
@@ -25,7 +27,7 @@ export interface Motion {
   grip: number;
   gaze: number;
 }
-export const STILL: Motion = { walked: 0, stride: 0.3, heading: [0, 1], walking: 0, brace: 0, cheer: 0, quarrel: 0, grip: 0, gaze: 0 };
+export const STILL: Motion = { walked: 0, stride: 0.3, heading: [0, 1], walking: 0, run: 0, brace: 0, cheer: 0, quarrel: 0, grip: 0, gaze: 0 };
 
 const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1), turn = new Quaternion();
 
@@ -50,7 +52,7 @@ export class Body {
   makeFists(root: Object3D) { this.fists = clench(root); }
 
   pose(now: number, m: Motion) {
-    const b = this.bone, { manner, offset } = this, t = now / 1000 + offset * 7.3, w = m.walking;
+    const b = this.bone, { manner, offset } = this, t = now / 1000 + offset * 7.3, w = m.walking, hurry = m.run * w;
     // Two steps make a cycle. Feet stay down for `duty` of it, less when running.
     const cycle = m.walked / (2 * m.stride) + 0.3 + offset;
     const duty = clamp(BODY.reach / m.stride, 0.38, 0.62);
@@ -65,7 +67,7 @@ export class Body {
     b.hips.position.set(across, this.rest.hips - drop, 0);
     b.hips.rotation.set(0, -w * swing * 0.07, 0);
 
-    const lean = manner.lean + w * (0.03 + m.stride * 0.09) + m.quarrel * 0.16 + m.brace * 0.8;
+    const lean = manner.lean + w * (0.03 + m.stride * 0.09) + hurry * BODY.run.lean + m.quarrel * 0.16 + m.brace * 0.8;
     b.chest.rotation.set(lean + breath * 0.012 - m.cheer * 0.1, w * swing * (0.13 + manner.swing * 0.06), shift * 0.02 + w * swing * 0.025);
     // Sobbing, with the forehead almost on the bars.
     if (m.grip) b.chest.rotation.x += m.grip * (0.1 + 0.035 * Math.sin(t * 11) * (0.5 + 0.5 * Math.sin(t * 2.3)));
@@ -80,15 +82,15 @@ export class Body {
       const out = s === 'L' ? 1 : -1, p = (((cycle + (s === 'L' ? 0 : 0.5)) % 1) + 1) % 1;
       const down = p < duty, air = (p - duty) / (1 - duty);
       const along = (down ? lerp(reach, -reach, p / duty) : lerp(-reach, reach, smooth(air))) * w;
-      const lift = down ? 0 : Math.sin(Math.PI * Math.min(1, air * 1.08)) * (BODY.lift + m.stride * 0.08) * manner.stamp * w;
+      const lift = down ? 0 : Math.sin(Math.PI * Math.min(1, air * 1.08)) * ((BODY.lift + m.stride * 0.08) * manner.stamp + hurry * BODY.run.lift) * w;
       // Heel first, then flat, then off the toes.
       const roll = w * reach * 2.2 * (down ? 0.6 * smooth((p / duty - 0.6) / 0.4) - 0.4 * (1 - smooth(p / duty / 0.22)) : lerp(0.6, -0.4, smooth(air)));
       this.leg(s, m.heading[0] * along - across + out * BODY.stance * (1 - w), lift + Math.max(0, roll) * 0.1, m.heading[1] * along, roll * m.heading[1]);
 
-      const arm = out * swing * w * manner.swing * Math.min(0.5, 0.25 + m.stride * 0.55) * (m.heading[1] < 0 ? -1 : 1);
+      const arm = out * swing * w * lerp(manner.swing * Math.min(0.5, 0.25 + m.stride * 0.55), BODY.run.swing, hurry) * (m.heading[1] < 0 ? -1 : 1);
       const wave = Math.sin(t * 15 + out) * 0.16, jab = Math.sin(t * 19 + out * 1.4) * 0.1;
       const shiver = manner.shiver * Math.sin(t * 47 + out);
-      const bend = manner.bend + w * Math.min(0.4, 0.1 + m.stride * 0.5) - Math.min(0, arm) * 0.35;
+      const bend = lerp(manner.bend + w * Math.min(0.4, 0.1 + m.stride * 0.5) - Math.min(0, arm) * 0.35, BODY.run.elbow, hurry);
       this.limb(`arm${s}`, out,
         lerp(lerp(arm - lean * 0.6 + manner.arm + breath * 0.012 + shiver, -0.35, m.cheer), -0.62 + jab, m.quarrel),
         lerp(lerp(BODY.clear + manner.elbowsOut + breath * 0.008 + m.brace * 1.5, 2.2 + wave, m.cheer), 0.42, m.quarrel));

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TIMING, WALK } from '../src/config';
 import type { TurnResult } from '../src/data/record';
 import { seeded } from '../src/game/random';
+import { NORMAL, type Setup } from '../src/game/setup';
 import { Shift } from '../src/game/state';
 import type { Sound } from '../src/audio/sound';
 import type { Stage } from '../src/scene/stage';
@@ -40,11 +41,11 @@ function fakeStage() {
 }
 
 /** A ride with a clock of its own. Checks on every frame that nobody can see a guest too early. */
-function game(ride = 3, calm = false) {
+function game(ride = 3, calm = false, over: Partial<Setup> = {}) {
   let now = performance.now() + 100;
   const stage = fakeStage(), turns: TurnResult[] = [];
   const events = new Proxy({ record: (t: TurnResult) => { turns.push(t); } }, { get: (e, key) => (key in e ? e[key as 'record'] : () => undefined) });
-  const play = new Play(stage as unknown as Stage, new Shift(ride, seeded(5)), seeded(5), quiet<Sound>(), { calm, taught: true }, events as never);
+  const play = new Play(stage as unknown as Stage, new Shift(ride, seeded(5), { ...NORMAL, ...over }), seeded(5), quiet<Sound>(), { calm, taught: true }, events as never);
   let waited = 0, shown = 0;
   const frame = () => {
     now += 16;
@@ -138,6 +139,49 @@ describe('the buttons', () => {
   it('leave no gap in the timings: people swap places within the shortest ride, and get off within the shortest walk', () => {
     expect(TIMING.swap).toBeLessThan(TIMING.ride[0]);
     expect(TIMING.leave.after + TIMING.leave.walk).toBeLessThanOrEqual(WALK.minimum);
+  });
+});
+
+describe('dev mode', () => {
+  it('writes the settings used into every turn', () => {
+    const g = game(3, false, { run: true, lives: 5 });
+    g.toWalk();
+    g.answer();
+    expect(g.turns[0]).toMatchObject({ difficulty: 'custom', setup: 'run=true;lives=5', walkTime: 1000 });
+    const usual = game();
+    usual.toWalk();
+    usual.answer();
+    expect(usual.turns[0]).toMatchObject({ difficulty: 'normal', setup: '' });
+  });
+  it.each([['short', true], ['full', false]])('carries on from the next floor after %s mistake scenes, still hiding each guest', (_, shortMistakes) => {
+    const g = game(3, false, { carryOn: true, endless: true, shortMistakes });
+    for (let floor = 1; floor <= 4; floor++) {
+      g.toWalk();
+      expect(g.play.ride.turn.floor).toBe(floor);
+      const from = g.now;
+      g.answer(g.play.ride.turn.answer === 'letIn' ? 'shut' : 'letIn');
+      g.until(() => g.play.phase === 'boarding');
+      if (shortMistakes) expect(g.now - from).toBeLessThan(2000);
+    }
+    expect(g.turns.map((t) => t.correct)).toEqual([false, false, false, false]);
+    expect(g.play.shift.lives).toBe(3);
+  });
+  it('never stops to ask, if told not to', () => {
+    const g = game(3, false, { idleCheck: false, endless: true, carryOn: true });
+    for (let i = 0; i < 5; i++) { g.toWalk(); g.until(() => g.play.phase !== 'walk'); }
+    expect(g.play.paused).toBe(false);
+    expect(g.turns).toHaveLength(5);
+  });
+  it('times the gate and the ride as asked', () => {
+    const g = game(3, false, { rideTime: 2000, gateOpen: 600 });
+    g.toWalk();
+    g.answer(undefined, 700);
+    g.until(() => g.play.phase === 'riding');
+    const from = g.now;
+    g.until(() => g.play.phase === 'walk');
+    expect(Math.abs(g.now - from - 2000)).toBeLessThan(40);
+    g.until(() => g.now - g.play.guestShownAt >= 400);
+    expect(g.stage.doors).toBeLessThan(0.9);
   });
 });
 

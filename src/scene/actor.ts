@@ -19,6 +19,7 @@ export class Actor {
   private hop?: { offset: number; from: number };
   private walked = 0;
   private stride = 0.3;
+  private running = false;
   private heading: [number, number] = [0, 1];
   /** Eases into and out of the walk, so feet settle instead of snapping. */
   private walking = 0;
@@ -40,8 +41,9 @@ export class Actor {
     this.root.rotation.set(0, turn, 0);
   }
 
-  walk(to: Vec3, turnTo: number, start: number, ms: number, opts: { via?: Vec3; steady?: boolean } = {}) {
+  walk(to: Vec3, turnTo: number, start: number, ms: number, opts: { via?: Vec3; steady?: boolean; run?: boolean } = {}) {
     const p = this.root.position, { via } = opts;
+    this.running = !!opts.run;
     this.move = {
       from: [p.x, 0, p.z], to, via, start, ms,
       turnFrom: this.root.rotation.y, turnTo, ease: opts.steady ? constant : smooth,
@@ -122,7 +124,7 @@ export class Actor {
       crouch = (1 - Math.min(1, up * 3)) * 0.045 * begun;
     }
     this.body.pose(now, {
-      walked: this.walked, stride: this.stride, heading: this.heading, walking: smooth(this.walking),
+      walked: this.walked, stride: this.stride, heading: this.heading, walking: smooth(this.walking), run: this.running ? 1 : 0,
       brace: this.braced + crouch, cheer, quarrel: smooth(MathUtils.clamp((now - this.angryFrom) / 260, 0, 1)), grip: this.gripped, gaze: this.gazing,
     });
   }

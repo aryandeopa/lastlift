@@ -1,4 +1,3 @@
-import { LIVES } from '../config';
 import { multiplier, type Outcome, type Shift } from '../game/state';
 
 export const el = <T extends HTMLElement = HTMLElement>(id: string) => {
@@ -14,11 +13,12 @@ const STAR = 'M12 2.8l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.3l-5.8 3.3 1.3-6.5L2.7 9
 const marks = (path: string, full: number, of: number) => Array.from({ length: of }, (_, i) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true" class="${i < full ? 'full' : 'empty'}"><path d="${path}"/></svg>`).join('');
 
-export type Panel = 'title' | 'pause' | 'settings' | 'won' | 'over' | 'results';
-const PANELS: Panel[] = ['title', 'pause', 'settings', 'won', 'over', 'results'];
+export type Panel = 'title' | 'pause' | 'settings' | 'difficulty' | 'dev' | 'won' | 'over' | 'results';
+const PANELS: Panel[] = ['title', 'pause', 'settings', 'difficulty', 'dev', 'won', 'over', 'results'];
 
 export function show(panel: Panel | null) {
   for (const p of PANELS) el(p).hidden = p !== panel;
+  if (panel) el(panel).scrollTop = 0;
   if (panel) el(panel).querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true });
   else (document.activeElement as HTMLElement | null)?.blur();
 }
@@ -29,8 +29,9 @@ export function showHud(on: boolean) {
 
 export function drawHud(shift: Shift, outcome?: Outcome) {
   const hearts = el('hearts');
-  hearts.innerHTML = Array.from({ length: LIVES.most }, (_, i) => TAG.replace('CLASS', i < shift.lives ? 'full' : 'empty')).join('');
-  hearts.setAttribute('aria-label', `${shift.lives} of ${LIVES.most} lives`);
+  hearts.innerHTML = Array.from({ length: shift.mostLives }, (_, i) => TAG.replace('CLASS', i < shift.lives ? 'full' : 'empty')).join('');
+  hearts.setAttribute('aria-label', `${shift.lives} of ${shift.mostLives} lives`);
+  hearts.classList.toggle('many', shift.mostLives > 3);
   el('score').textContent = shift.score.toLocaleString('en');
   const times = multiplier(shift.streak);
   el('streak').textContent = shift.streak < 2 ? '' : `${shift.streak} in a row${times > 1 ? ` ×${times}` : ''}`;

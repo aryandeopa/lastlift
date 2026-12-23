@@ -1,7 +1,8 @@
-import { LIVES, POINTS, rideConfig, STARS, WALK } from '../config';
+import { LIVES, POINTS, STARS, WALK } from '../config';
 import type { Rng } from './random';
 import { Answer, isCorrect } from './rules';
 import { Character, makeRide, redeal, Turn } from './schedule';
+import { NORMAL, planFor, type Setup } from './setup';
 
 export function median(list: readonly number[]): number {
   const s = [...list].sort((a, b) => a - b);
@@ -35,9 +36,9 @@ export class Ride {
   /** Correct reaction times. These outlast a restart, since it is still the same ride. */
   times: number[] = [];
 
-  constructor(readonly number: number, private rng: Rng) {
-    this.turns = makeRide(number, rng);
-    this.walkTime = rideConfig(number).walkTime;
+  constructor(readonly number: number, private rng: Rng, private setup: Setup = NORMAL) {
+    this.turns = makeRide(number, rng, setup);
+    this.walkTime = planFor(number, setup).walkTime;
   }
 
   get turn(): Turn { return this.turns[this.index]; }
@@ -52,12 +53,18 @@ export class Ride {
 
   /** Throws the current guest away. Someone else comes instead. */
   redeal() {
-    this.turns = redeal(this.number, this.turns, this.index, this.rng);
+    this.turns = redeal(this.number, this.turns, this.index, this.rng, this.setup);
   }
 
-  /** After a mistake: first floor again, with a new passenger and new guests. */
+  /** After a mistake: first floor again, with a new passenger and new guests. Dev mode can carry on from the next floor. */
   restart() {
-    this.turns = makeRide(this.number, this.rng);
+    if (this.setup.carryOn) {
+      // Someone still has to get the last floor right.
+      if (this.index + 1 < this.turns.length) this.index++;
+      else this.redeal();
+      return;
+    }
+    this.turns = makeRide(this.number, this.rng, this.setup);
     this.index = 0;
     this.delivered = [];
   }
@@ -71,26 +78,29 @@ export interface Outcome {
 
 /** Everything that lasts longer than a floor: lives, score, streak and which ride. */
 export class Shift {
-  lives = LIVES.start;
+  lives: number;
   score = 0;
   streak = 0;
   ride: Ride;
 
-  constructor(rideNumber: number, private rng: Rng) {
-    this.ride = new Ride(rideNumber, rng);
+  constructor(rideNumber: number, private rng: Rng, readonly setup: Setup = NORMAL) {
+    this.lives = setup.lives;
+    this.ride = new Ride(rideNumber, rng, setup);
   }
 
+  /** Never fewer than the usual three, so a tester who starts with one can still win some back. */
+  get mostLives() { return Math.max(LIVES.most, this.setup.lives); }
   get over() { return this.lives <= 0; }
 
   /** `ms` is the reaction time. No press is `null` and always a mistake. */
   answer(given: Answer | null, ms: number): Outcome {
     if (this.over || this.ride.atGround) throw new Error('There is no guest to answer');
-    const { ride } = this;
+    const { ride, setup } = this;
     if (!isCorrect(ride.turn.answer, given)) {
-      this.lives--;
+      if (!setup.endless) this.lives--;
       this.streak = 0;
       ride.livesLost++;
-      ride.walkTime += WALK.moreAfterMistake;
+      ride.walkTime += setup.moreAfterMistake;
       return { correct: false, points: 0, lifeGained: false };
     }
     this.streak++;
@@ -98,9 +108,9 @@ export class Shift {
     this.score += points;
     ride.times.push(ms);
     if (this.streak % WALK.streakToSpeedUp === 0) {
-      ride.walkTime = Math.max(WALK.minimum, ride.walkTime - WALK.lessPerStreak);
+      ride.walkTime = Math.max(setup.fastestWalk, ride.walkTime - setup.lessPerStreak);
     }
-    const lifeGained = this.streak % LIVES.streakToRegain === 0 && this.lives < LIVES.most;
+    const lifeGained = this.streak % setup.regain === 0 && this.lives < this.mostLives;
     if (lifeGained) this.lives++;
     ride.advance();
     return { correct: true, points, lifeGained };
@@ -108,14 +118,14 @@ export class Shift {
 
   /** Lives, score and streak carry on into the next ride. */
   nextRide() {
-    this.ride = new Ride(this.ride.number + 1, this.rng);
+    this.ride = new Ride(this.ride.number + 1, this.rng, this.setup);
   }
 
   /** After the last life: the same ride, as a fresh shift. */
   tryAgain() {
-    this.lives = LIVES.start;
+    this.lives = this.setup.lives;
     this.score = 0;
     this.streak = 0;
-    this.ride = new Ride(this.ride.number, this.rng);
+    this.ride = new Ride(this.ride.number, this.rng, this.setup);
   }
 }

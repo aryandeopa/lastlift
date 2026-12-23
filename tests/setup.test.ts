@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { RIDES, WALK } from '../src/config';
+import { seeded } from '../src/game/random';
+import { makeRide, redeal } from '../src/game/schedule';
+import { atLevel, checked, describe as summary, DEV, levelOf, NORMAL, planFor, TOGGLES, withoutDev, type Setup } from '../src/game/setup';
+import { Shift } from '../src/game/state';
+
+const using = (over: Partial<Setup>): Setup => ({ ...NORMAL, ...over });
+const rides = (ride: number, over: Partial<Setup>, n = 200) => Array.from({ length: n }, (_, i) => makeRide(ride, seeded(i * 31 + ride), using(over)));
+const changes = (list: ReturnType<typeof rides>) => { const t = list.flatMap((r) => r.slice(1)); return t.filter((x) => x.switched).length / t.length; };
+
+describe('difficulty', () => {
+  it('leaves the ordinary game exactly as it was', () => {
+    for (const ride of [1, 2, 3, 6, 9]) expect(makeRide(ride, seeded(7), atLevel('normal'))).toEqual(makeRide(ride, seeded(7)));
+    RIDES.forEach((r, i) => expect(planFor(i + 1, NORMAL)).toMatchObject(r));
+  });
+  it('shows more than two emotions from the first ride', () => {
+    expect(new Set(rides(1, {}).flat().map((t) => t.guest.mood)).size).toBe(2);
+    expect(new Set(rides(1, { moreMoods: true }).flat().map((t) => t.guest.mood)).size).toBe(5);
+  });
+  it('makes guests run, in every ride, but never past the shortest walk', () => {
+    for (const ride of [1, 3, 5, 9, 30]) {
+      const usual = planFor(ride, NORMAL).walkTime, running = planFor(ride, using({ run: true })).walkTime;
+      expect(running).toBe(Math.max(WALK.minimum, usual / 2));
+    }
+    expect(planFor(1, atLevel('easy')).walkTime).toBeGreaterThan(planFor(1, NORMAL).walkTime);
+  });
+  it('changes the light more often in every ride, and still has turns where it stays', () => {
+    for (const ride of [1, 3, 6]) {
+      const fast = changes(rides(ride, { fastSwitch: true }));
+      expect(fast).toBeGreaterThan(changes(rides(ride, {})) + 0.1);
+      expect(fast).toBeLessThan(0.9);
+    }
+  });
+  it('knows which level is chosen, and calls anything else custom', () => {
+    for (const l of ['easy', 'normal', 'hard'] as const) expect(levelOf(atLevel(l))).toBe(l);
+    expect(levelOf(using({ run: true }))).toBe('custom');
+    expect(levelOf(using({ lives: 5 }))).toBe('custom');
+  });
+  it('drops dev changes when dev mode is turned off, and keeps the difficulty', () => {
+    expect(withoutDev({ ...atLevel('hard'), lives: 5, walkTime: 700 })).toEqual(atLevel('hard'));
+    expect(withoutDev({ ...atLevel('easy'), seed: 4 })).toEqual(atLevel('easy'));
+  });
+});
+
+describe('dev mode', () => {
+  it('has one control for each setting', () => {
+    const keys = [...TOGGLES, ...DEV.flatMap((g) => g.controls)].map((c) => c.key);
+    expect([...keys].sort()).toEqual(Object.keys(NORMAL).sort());
+  });
+  it('can always deal a ride, at both ends of every control', () => {
+    for (const c of DEV.flatMap((g) => g.controls)) {
+      const ends = c.kind === 'slider' ? [c.min, c.max] : c.kind === 'toggle' ? [true, false] : c.kind === 'choice' ? c.options.map(([v]) => v) : [['happy', 'scared']];
+      for (const v of ends) for (const floors of [4, 40]) {
+        const setup = { ...NORMAL, floors, [c.key]: v } as Setup, turns = makeRide(1, seeded(3), setup);
+        expect(turns).toHaveLength(setup.floors!);
+        expect(redeal(1, turns, 2, seeded(4), setup)).toHaveLength(setup.floors!);
+      }
+    }
+  });
+  it('sets the light', () => {
+    expect(rides(3, { lights: 'night' }, 5).flat().every((t) => t.light === 'night' && !t.switched)).toBe(true);
+    expect(changes(rides(3, { switchChance: 100 }, 20))).toBe(1);
+    expect(changes(rides(3, { switchChance: 0, longestSpell: 20, floors: 4 }, 5))).toBe(0);
+  });
+  it('can deal only guests the two rules disagree on, with both answers in every ride', () => {
+    for (const r of rides(3, { clashOnly: true }, 50)) {
+      for (const t of r) expect(t.passenger.mood === t.guest.mood).toBe(t.passenger.kind !== t.guest.kind);
+      expect(new Set(r.map((t) => t.answer)).size).toBe(2);
+    }
+  });
+  it('sets lives, keeps them, and can carry on after a mistake', () => {
+    const wrong = (s: Shift) => s.answer(null, 0);
+    const three = new Shift(1, seeded(1), using({ lives: 5 }));
+    wrong(three);
+    expect([three.lives, three.mostLives]).toEqual([4, 5]);
+    const endless = new Shift(1, seeded(1), using({ endless: true, carryOn: true }));
+    const { turns } = endless.ride;
+    for (let i = 0; i < 20; i++) { wrong(endless); endless.ride.restart(); }
+    expect(endless.lives).toBe(3);
+    // Goes on to the last floor, which still has to be answered right.
+    expect([endless.ride.index, endless.ride.turns.length]).toEqual([turns.length - 1, turns.length]);
+    endless.answer(endless.ride.turn.answer, 500);
+    expect(endless.ride.atGround).toBe(true);
+  });
+  it('throws out saved settings that make no sense', () => {
+    for (const bad of [null, 'x', [], { lives: 'many', moods: ['happy'], lights: 'dusk', run: 1, walkTime: NaN }]) expect(checked(bad)).toEqual(NORMAL);
+    expect(checked({ lives: 99, walkTime: 1, moods: ['scared', 'happy', 'bored'] })).toMatchObject({ lives: 5, walkTime: 700, moods: ['happy', 'scared'] });
+    expect(checked(JSON.parse(JSON.stringify(atLevel('hard'))))).toEqual(atLevel('hard'));
+  });
+  it('writes down only what differs from normal', () => {
+    expect(summary(NORMAL)).toBe('');
+    expect(summary(using({ run: true, lives: 5, moods: ['happy', 'angry'] }))).toBe('run=true;moods=happy+angry;lives=5');
+  });
+});

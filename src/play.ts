@@ -4,6 +4,7 @@ import { TIMING_VERSION, type InputType, type TurnResult } from './data/record';
 import { between, Rng } from './game/random';
 import type { Answer } from './game/rules';
 import type { Character, CharacterModel } from './game/schedule';
+import { describe, levelOf } from './game/setup';
 import type { Outcome, Shift } from './game/state';
 import { Actor, enrage } from './scene/actor';
 import type { Stage } from './scene/stage';
@@ -95,6 +96,7 @@ export class Play {
   }
 
   get ride() { return this.shift.ride; }
+  get setup() { return this.shift.setup; }
   get finished() { return this.phase === 'won' || this.phase === 'over'; }
 
   /** `realAt` must come from the input event, on the same clock as performance.now(). */
@@ -180,7 +182,7 @@ export class Play {
 
     // The gate keeps opening whatever the guest and the player are up to.
     if (['opening', 'walk', 'letIn', 'won'].includes(this.phase)) {
-      s.setDoors(smooth((now - this.gateFrom) / TIMING.doorsOpen));
+      s.setDoors(smooth((now - this.gateFrom) / this.setup.gateOpen));
     }
     if (this.leaver && this.phase !== 'riding' && now >= this.leaverGone) { this.leaver.remove(); this.leaver = undefined; }
     for (const which of ['letIn', 'shut'] as const) {
@@ -239,7 +241,8 @@ export class Play {
 
   /** Shows the rule for the floor ahead, if this player still needs it. */
   private teach() {
-    const needed = !this.settings.taught && this.ride.number <= LESSON_RIDES && !this.ride.atGround;
+    const { tips } = this.setup, wanted = tips === 'always' || (tips === 'first' && !this.settings.taught && this.ride.number <= LESSON_RIDES);
+    const needed = wanted && !this.ride.atGround;
     this.events.lesson(needed ? LESSONS[this.nextLight()] : null);
     return needed;
   }
@@ -264,7 +267,7 @@ export class Play {
     this.sound.ding();
     this.sound.doors(true);
     if (this.ride.atGround) {
-      this.enter('opening', now, TIMING.doorsOpen);
+      this.enter('opening', now, this.setup.gateOpen);
       return this.gather(now);
     }
     this.passenger.stand(this.stage.passengerSpot, PLACE.passenger.rotY);
@@ -292,7 +295,7 @@ export class Play {
     const guest = this.guest!, [x, y, endZ] = PLACE.guestEnd;
     // The screen may have turned since this guest was made.
     guest.stand([x, y, this.stage.guestStartZ], 0);
-    guest.walk([x, y, endZ], 0, now, this.ride.walkTime, { steady: true });
+    guest.walk([x, y, endZ], 0, now, this.ride.walkTime, { steady: true, run: this.setup.run && this.setup.walkTime === null });
     guest.root.visible = true;
     this.seenFrom = this.guestShownAt = now;
     this.worstFrame = 0;
@@ -300,7 +303,7 @@ export class Play {
   }
 
   private finish(given: Answer | null, at: number, input: InputType | 'none') {
-    if (given === null && ++this.idleTurns >= IDLE_TURNS) {
+    if (given === null && ++this.idleTurns >= IDLE_TURNS && this.setup.idleCheck) {
       // Nobody seems to be playing, so this turn is dropped instead of costing another life.
       this.idleTurns = 0;
       this.pause(at + this.skipped);
@@ -321,6 +324,7 @@ export class Play {
       passengerChanged: earlier?.answer === 'letIn',
       rulesAgree: (turn.passenger.mood === turn.guest.mood) === !mixed,
       afterMistake: this.afterMistake, afterPause: this.afterPause, worstFrame: this.worstFrame, input,
+      difficulty: levelOf(this.setup), setup: describe(this.setup),
     };
     const outcome = this.shift.answer(given, ms);
     this.events.record({ ...record, correct: outcome.correct });
@@ -332,6 +336,7 @@ export class Play {
     if (!outcome.correct) {
       this.blunder = given === 'letIn' ? 'row' : given === 'shut' ? 'shutOut' : 'tooSlow';
       this.shown = 0;
+      if (this.setup.shortMistakes) return this.enter('mistake', at, TIMING.shortMistake + TIMING.mistakeFade);
       const scene = {
         row: TIMING.stepIn + TIMING.doorsClose + TIMING.row, shutOut: TIMING.shutOut.lasts, tooSlow: TIMING.squish.lasts,
       }[this.blunder];
@@ -356,6 +361,7 @@ export class Play {
   /** Says which rule was broken. Only the rule that counts in this light is ever mentioned. */
   private reason() {
     const { light, passenger, guest } = this.ride.turn, day = light === 'day';
+    if (this.blunder === 'tooSlow') return REASONS.tooSlow;
     if (this.blunder === 'row') return day ? REASONS.clash(passenger.mood, guest.mood) : REASONS.feud;
     return day ? REASONS.sameMood(guest.mood) : REASONS.sameKind(guest.kind);
   }
@@ -370,7 +376,8 @@ export class Play {
   private showMistake(now: number) {
     const ms = now - this.since, scene = this.lasts - TIMING.mistakeFade;
     if (ms <= scene) {
-      if (this.blunder === 'row') this.showRow(now, ms);
+      if (this.setup.shortMistakes) this.showBriefly(now);
+      else if (this.blunder === 'row') this.showRow(now, ms);
       else if (this.blunder === 'tooSlow') this.showSquish(now, ms);
       else this.showShutOut(now, ms);
       return;
@@ -402,11 +409,23 @@ export class Play {
     this.stage.setAlarm(MOTION.dipDepth * Math.sin(Math.PI * MOTION.dips * clamp(ms / TIMING.mistake)) ** 2, red);
   }
 
+  /** Dev mode, for getting through many turns: the gate shuts and a line says why. */
+  private showBriefly(now: number) {
+    this.once(1, () => {
+      const { x, z } = this.guest!.root.position;
+      if (z > PLACE.behindDoorsZ) this.guest!.walk([x, 0, PLACE.behindDoorsZ], 0, now, 140);
+      this.sound.doors(false);
+      this.sound.thud();
+      this.events.warn(this.reason());
+    });
+    this.stage.setDoors(this.gateWas * (1 - smooth((now - this.shutsFrom) / TIMING.doorsClose)));
+  }
+
   /** The wrong guest: in they come, the gate shuts behind them, and then they see each other. */
   private showRow(now: number, ms: number) {
     const s = this.stage, { stepIn, doorsClose, row } = TIMING;
     if (ms < stepIn) {
-      s.setDoors(smooth((now - this.gateFrom) / TIMING.doorsOpen));
+      s.setDoors(smooth((now - this.gateFrom) / this.setup.gateOpen));
       this.gateWas = s.doors;
       return;
     }
@@ -511,7 +530,7 @@ export class Play {
       this.sound.ambience(next);
     }
     this.sound.riding(true);
-    this.enter('riding', now, between(this.rng, TIMING.ride));
+    this.enter('riding', now, this.setup.rideTime ?? between(this.rng, TIMING.ride));
     this.cueFrom = now + this.lasts / 2;
   }
 
@@ -527,7 +546,7 @@ export class Play {
     }
 
     // The light turns as the wall goes past, in the middle of the ride.
-    const fade = (now - this.since - this.lasts / 2) / TIMING.lightFade + 0.5;
+    const fade = (now - this.since - this.lasts / 2) / Math.min(this.setup.lightFade, this.lasts) + 0.5;
     const from = nightness(this.rideFrom);
     s.blendLight(from + (nightness(to) - from) * smooth(fade));
     if (calm) return;

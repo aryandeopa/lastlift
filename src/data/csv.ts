@@ -4,7 +4,7 @@ export const COLUMNS = [
   'session', 'recordedAt', 'ride', 'floor', 'light', 'switched', 'switchDirection',
   'passengerMood', 'passengerKind', 'guestMood', 'guestKind', 'guestModel', 'hoodie',
   'correctAnswer', 'playerAnswer', 'correct', 'reactionTime', 'walkTime', 'cueTime', 'previewTime', 'timingVersion',
-  'passengerChanged', 'rulesAgree', 'afterMistake', 'afterPause', 'worstFrame', 'input', 'screenWidth', 'screenHeight',
+  'passengerChanged', 'rulesAgree', 'afterMistake', 'afterPause', 'worstFrame', 'difficulty', 'setup', 'input', 'screenWidth', 'screenHeight',
 ] as const satisfies readonly (keyof TurnRecord)[];
 
 // Fails to compile if a new field is added to the record but not to the export.

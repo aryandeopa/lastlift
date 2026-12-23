@@ -1,6 +1,7 @@
-import { COLORS, GUESTS, Light, rideConfig, type RideConfig } from '../config';
+import { COLORS, GUESTS, Light } from '../config';
 import { pick, Rng, shuffled, wholeBetween } from './random';
 import { Answer, correctAnswer, Face, Kind, Mood } from './rules';
+import { NORMAL, planFor, type Plan, type Setup } from './setup';
 
 /** Which body, then which face. */
 export type CharacterModel = `Human_${'man' | 'woman'}_${Mood}` | `Mutant_${Mood}`;
@@ -25,11 +26,11 @@ const COMBOS: Combo[] = [
  * The whole ride, worked out up front. Passengers only change after a correct
  * Let in, and a mistake restarts the ride, so the order never depends on play.
  */
-export function makeRide(ride: number, rng: Rng): Turn[] {
-  const cfg = rideConfig(ride);
+export function makeRide(ride: number, rng: Rng, setup: Setup = NORMAL): Turn[] {
+  const cfg = planFor(ride, setup);
   const floors = wholeBetween(rng, cfg.floors);
   const lights = makeLights(floors, cfg, rng);
-  const combos = makeCombos(lights, rng);
+  const combos = makeCombos(lights, cfg, rng);
   const cast = casting(cfg.moods, rng);
   return deal([], cast.first(), lights, combos, cast);
 }
@@ -39,14 +40,15 @@ export function makeRide(ride: number, rng: Rng): Turn[] {
  * and the mix of combinations stay as they were, so the ride is still balanced,
  * but pausing to study a guest gains nothing.
  */
-export function redeal(ride: number, turns: Turn[], index: number, rng: Rng): Turn[] {
+export function redeal(ride: number, turns: Turn[], index: number, rng: Rng, setup: Setup = NORMAL): Turn[] {
+  const cfg = planFor(ride, setup);
   const lights = turns.map((t) => t.light);
   const past = turns.slice(0, index);
   const left = turns.slice(index).map((t): Combo => ({
     sameMood: t.passenger.mood === t.guest.mood, sameKind: t.passenger.kind === t.guest.kind,
   }));
   const before = past.map((t) => t.answer === 'letIn');
-  return deal(past, turns[index].passenger, lights, order(left, lights.slice(index), before, rng), casting(rideConfig(ride).moods, rng));
+  return deal(past, turns[index].passenger, lights, order(left, lights.slice(index), before, cfg.maxSameAnswer, rng), casting(cfg.moods, rng));
 }
 
 function deal(past: Turn[], first: Character, lights: Light[], combos: Combo[], cast: ReturnType<typeof casting>): Turn[] {
@@ -65,20 +67,23 @@ function deal(past: Turn[], first: Character, lights: Light[], combos: Combo[], 
 }
 
 /** Tries until the ride has some of both lights, and as many changes as it should. */
-function makeLights(floors: number, { switchChance, switches: [fewest, most] = [1, floors] }: RideConfig, rng: Rng): Light[] {
-  for (;;) {
-    const out = someLights(floors, switchChance, rng), nights = out.filter((l) => l === 'night').length;
+function makeLights(floors: number, { lights, switchChance, longestSpell, switches: [fewest, most] = [1, floors] }: Plan, rng: Rng): Light[] {
+  if (lights !== 'mixed') return Array.from({ length: floors }, () => lights);
+  for (let attempt = 1; ; attempt++) {
+    const out = someLights(floors, switchChance, longestSpell, rng), nights = out.filter((l) => l === 'night').length;
     const changes = out.filter((l, i) => i && l !== out[i - 1]).length;
     if (Math.min(nights, floors - nights) >= GUESTS.leastOfEachLight && changes >= fewest && changes <= most) return out;
+    // Dev mode can ask for the impossible, such as a short ride that never changes.
+    if (attempt >= 2000) return out;
   }
 }
 
-function someLights(floors: number, chance: number, rng: Rng): Light[] {
+function someLights(floors: number, chance: number, longestSpell: number, rng: Rng): Light[] {
   const out: Light[] = [pick(rng, ['day', 'night'] as const)];
   let repeats = 0;
   while (out.length < floors) {
     const last = out[out.length - 1];
-    const change = repeats >= GUESTS.maxTurnsWithoutSwitch || rng() < chance;
+    const change = repeats >= longestSpell || rng() < chance;
     repeats = change ? 0 : repeats + 1;
     out.push(change ? (last === 'day' ? 'night' : 'day') : last);
   }
@@ -86,22 +91,23 @@ function someLights(floors: number, chance: number, rng: Rng): Light[] {
 }
 
 /** Equal numbers of each combination, in an order without long runs of one answer. */
-function makeCombos(lights: Light[], rng: Rng): Combo[] {
-  const extras = shuffled(rng, COMBOS);
+function makeCombos(lights: Light[], { clashOnly, maxSameAnswer }: Plan, rng: Rng): Combo[] {
+  const kinds = clashOnly ? COMBOS.filter((c) => c.sameMood !== c.sameKind) : COMBOS;
+  const extras = shuffled(rng, kinds);
   const deck = lights.map((_, i) => {
-    const whole = Math.floor(lights.length / COMBOS.length) * COMBOS.length;
-    return i < whole ? COMBOS[i % COMBOS.length] : extras[i - whole];
+    const whole = Math.floor(lights.length / kinds.length) * kinds.length;
+    return i < whole ? kinds[i % kinds.length] : extras[i - whole];
   });
-  return order(deck, lights, [], rng);
+  return order(deck, lights, [], maxSameAnswer, rng);
 }
 
 /** Shuffles until no answer repeats too often. `before` is the answers already given in this ride. */
-function order(deck: Combo[], lights: Light[], before: boolean[], rng: Rng): Combo[] {
+function order(deck: Combo[], lights: Light[], before: boolean[], most: number, rng: Rng): Combo[] {
   let best = deck, bestRun = Infinity;
   for (let attempt = 0; attempt < 1000; attempt++) {
     const tried = shuffled(rng, deck);
     const run = longestRun([...before, ...tried.map((c, i) => (lights[i] === 'day' ? c.sameMood : c.sameKind))]);
-    if (run <= GUESTS.maxSameAnswer) return tried;
+    if (run <= most) return tried;
     if (run < bestRun) { best = tried; bestRun = run; }
   }
   // Only possible near the end of a ride that is dealt again, when few guests are left to reorder.
