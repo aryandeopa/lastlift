@@ -43,6 +43,8 @@ Difficulty, on the start screen, has three levels and nothing else:
 
 Settings has a Dev mode switch, for testing. It adds Dev controls, with a control for nearly everything about a shift, in seven groups: Emotions, Guest speed, Day and night, Answers, Ride, Lives and mistakes, and Screen. Each heading counts what was changed in it.
 
+Infinite mode, under Ride, keeps one ride going until the player pauses and ends the shift, so no end screen ever comes up. It deals more floors with the same balance, light and passenger carrying over.
+
 Changes made while paused start a new shift on the same ride. Picking a level replaces every dev change. Turning dev mode off keeps a level that was picked, and puts anything else back to Normal.
 
 The controls and their limits are listed in `src/game/setup.ts`. The levels are `DIFFICULTY` in `src/config.ts`.

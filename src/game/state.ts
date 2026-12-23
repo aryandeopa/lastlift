@@ -1,7 +1,7 @@
 import { LIVES, POINTS, STARS, WALK } from '../config';
 import type { Rng } from './random';
 import { Answer, isCorrect } from './rules';
-import { Character, makeRide, redeal, Turn } from './schedule';
+import { Character, extend, makeRide, redeal, Turn } from './schedule';
 import { NORMAL, planFor, type Setup } from './setup';
 
 export function median(list: readonly number[]): number {
@@ -48,7 +48,13 @@ export class Ride {
   advance() {
     const { answer, passenger } = this.turn;
     if (answer === 'letIn') this.delivered.push(passenger);
+    this.next();
+  }
+
+  /** In infinite mode there are always more floors below. */
+  private next() {
     this.index++;
+    if (this.setup.infinite && this.index + 1 >= this.turns.length) this.turns = extend(this.number, this.turns, this.rng, this.setup);
   }
 
   /** Throws the current guest away. Someone else comes instead. */
@@ -58,9 +64,9 @@ export class Ride {
 
   /** After a mistake: first floor again, with a new passenger and new guests. Dev mode can carry on from the next floor. */
   restart() {
-    if (this.setup.carryOn) {
+    if (this.setup.carryOn || this.setup.infinite) {
       // Someone still has to get the last floor right.
-      if (this.index + 1 < this.turns.length) this.index++;
+      if (this.index + 1 < this.turns.length) this.next();
       else this.redeal();
       return;
     }
@@ -97,7 +103,7 @@ export class Shift {
     if (this.over || this.ride.atGround) throw new Error('There is no guest to answer');
     const { ride, setup } = this;
     if (!isCorrect(ride.turn.answer, given)) {
-      if (!setup.endless) this.lives--;
+      if (!setup.endless && !setup.infinite) this.lives--;
       this.streak = 0;
       ride.livesLost++;
       ride.walkTime += setup.moreAfterMistake;

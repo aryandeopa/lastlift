@@ -89,6 +89,31 @@ describe('dev mode', () => {
     endless.answer(endless.ride.turn.answer, 500);
     expect(endless.ride.atGround).toBe(true);
   });
+  it('never ends in infinite mode, and stays balanced across every join', () => {
+    const shift = new Shift(3, seeded(9), using({ infinite: true })), { ride } = shift;
+    const first = ride.turns.length;
+    for (let i = 0; i < 400; i++) {
+      if (i % 7 === 3) { shift.answer(null, 0); ride.restart(); } else shift.answer(ride.turn.answer, 500);
+      expect(ride.index).toBe(i + 1);
+      expect(ride.atGround || shift.over).toBe(false);
+    }
+    const { turns } = ride;
+    expect(turns.length).toBeGreaterThan(first * 10);
+    let same = 0, spell = 0;
+    turns.forEach((t, i) => {
+      const last = turns[i - 1];
+      expect(t.floor).toBe(i + 1);
+      if (!last) return;
+      expect(t.passenger).toBe(last.answer === 'letIn' ? last.guest : last.passenger);
+      expect(t.switched).toBe(t.light !== last.light);
+      same = t.answer === last.answer ? same + 1 : 0;
+      spell = t.switched ? 0 : spell + 1;
+      expect(same).toBeLessThan(4);
+      expect(spell).toBeLessThanOrEqual(5);
+    });
+    expect(turns.filter((t) => t.answer === 'letIn').length / turns.length).toBeCloseTo(0.5, 1);
+    expect(withoutDev(using({ infinite: true }))).toEqual(NORMAL);
+  });
   it('throws out saved settings that make no sense', () => {
     for (const bad of [null, 'x', [], { lives: 'many', moods: ['happy'], lights: 'dusk', run: 1, walkTime: NaN }]) expect(checked(bad)).toEqual(NORMAL);
     expect(checked({ lives: 99, walkTime: 1, moods: ['scared', 'happy', 'bored'] })).toMatchObject({ lives: 5, walkTime: 700, moods: ['happy', 'scared'] });

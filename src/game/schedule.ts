@@ -51,6 +51,15 @@ export function redeal(ride: number, turns: Turn[], index: number, rng: Rng, set
   return deal(past, turns[index].passenger, lights, order(left, lights.slice(index), before, cfg.maxSameAnswer, rng), casting(cfg.moods, rng));
 }
 
+/** More floors after the last one, for a ride that never ends. Carries on from who is in the lift and which light it is. */
+export function extend(ride: number, turns: Turn[], rng: Rng, setup: Setup = NORMAL): Turn[] {
+  const cfg = planFor(ride, setup), last = turns[turns.length - 1], before = turns.map((t) => t.light);
+  const lights = makeLights(wholeBetween(rng, cfg.floors), cfg, rng, before);
+  const answers = turns.slice(-cfg.maxSameAnswer).map((t) => t.answer === 'letIn');
+  const combos = makeCombos(lights, cfg, rng, answers);
+  return deal(turns, last.answer === 'letIn' ? last.guest : last.passenger, [...before, ...lights], combos, casting(cfg.moods, rng));
+}
+
 function deal(past: Turn[], first: Character, lights: Light[], combos: Combo[], cast: ReturnType<typeof casting>): Turn[] {
   let passenger = first;
   const fresh = lights.slice(past.length).map((light, n) => {
@@ -67,10 +76,10 @@ function deal(past: Turn[], first: Character, lights: Light[], combos: Combo[], 
 }
 
 /** Tries until the ride has some of both lights, and as many changes as it should. */
-function makeLights(floors: number, { lights, switchChance, longestSpell, switches: [fewest, most] = [1, floors] }: Plan, rng: Rng): Light[] {
+function makeLights(floors: number, { lights, switchChance, longestSpell, switches: [fewest, most] = [1, floors] }: Plan, rng: Rng, before: Light[] = []): Light[] {
   if (lights !== 'mixed') return Array.from({ length: floors }, () => lights);
   for (let attempt = 1; ; attempt++) {
-    const out = someLights(floors, switchChance, longestSpell, rng), nights = out.filter((l) => l === 'night').length;
+    const out = someLights(floors, switchChance, longestSpell, rng, before), nights = out.filter((l) => l === 'night').length;
     const changes = out.filter((l, i) => i && l !== out[i - 1]).length;
     if (Math.min(nights, floors - nights) >= GUESTS.leastOfEachLight && changes >= fewest && changes <= most) return out;
     // Dev mode can ask for the impossible, such as a short ride that never changes.
@@ -78,27 +87,28 @@ function makeLights(floors: number, { lights, switchChance, longestSpell, switch
   }
 }
 
-function someLights(floors: number, chance: number, longestSpell: number, rng: Rng): Light[] {
-  const out: Light[] = [pick(rng, ['day', 'night'] as const)];
+function someLights(floors: number, chance: number, longestSpell: number, rng: Rng, before: Light[]): Light[] {
+  const out: Light[] = before.length ? [...before] : [pick(rng, ['day', 'night'] as const)];
   let repeats = 0;
-  while (out.length < floors) {
+  while (repeats + 1 < before.length && before[before.length - 2 - repeats] === before[before.length - 1]) repeats++;
+  while (out.length < before.length + floors) {
     const last = out[out.length - 1];
     const change = repeats >= longestSpell || rng() < chance;
     repeats = change ? 0 : repeats + 1;
     out.push(change ? (last === 'day' ? 'night' : 'day') : last);
   }
-  return out;
+  return out.slice(before.length);
 }
 
 /** Equal numbers of each combination, in an order without long runs of one answer. */
-function makeCombos(lights: Light[], { clashOnly, maxSameAnswer }: Plan, rng: Rng): Combo[] {
+function makeCombos(lights: Light[], { clashOnly, maxSameAnswer }: Plan, rng: Rng, before: boolean[] = []): Combo[] {
   const kinds = clashOnly ? COMBOS.filter((c) => c.sameMood !== c.sameKind) : COMBOS;
   const extras = shuffled(rng, kinds);
   const deck = lights.map((_, i) => {
     const whole = Math.floor(lights.length / kinds.length) * kinds.length;
     return i < whole ? kinds[i % kinds.length] : extras[i - whole];
   });
-  return order(deck, lights, [], maxSameAnswer, rng);
+  return order(deck, lights, before, maxSameAnswer, rng);
 }
 
 /** Shuffles until no answer repeats too often. `before` is the answers already given in this ride. */

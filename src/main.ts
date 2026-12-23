@@ -250,7 +250,7 @@ function drawReadout(now: number) {
   if (readout.hidden) return;
   const { ride } = play!, last = lastTurn;
   readout.textContent = [
-    `ride ${ride.number}, floor ${Math.min(ride.index + 1, ride.turns.length)} of ${ride.turns.length}`,
+    `ride ${ride.number}, floor ${Math.min(ride.index + 1, ride.turns.length)}${play!.setup.infinite ? '' : ` of ${ride.turns.length}`}`,
     `${ride.atGround ? 'ground' : ride.turn.light}, walk ${Math.round(ride.walkTime)} ms, ${fps} fps`,
     last ? `last: ${last.correct ? 'right' : 'wrong'}, ${last.reactionTime === null ? 'no press' : `${Math.round(last.reactionTime)} ms`}${last.switched ? ', light changed' : ''}` : 'last: none',
   ].join('\n');

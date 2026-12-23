@@ -11,6 +11,7 @@ export interface Setup {
   run: boolean;
   fastSwitch: boolean;
   // Everything else
+  infinite: boolean;
   startRide: number;
   floors: number | null;
   seed: number;
@@ -41,7 +42,7 @@ export interface Setup {
 /** The ordinary game. */
 export const NORMAL: Readonly<Setup> = {
   walkPercent: 100, moreMoods: false, run: false, fastSwitch: false,
-  startRide: 1, floors: null, seed: 0,
+  infinite: false, startRide: 1, floors: null, seed: 0,
   walkTime: null, fastestWalk: WALK.minimum, lessPerStreak: WALK.lessPerStreak, moreAfterMistake: WALK.moreAfterMistake,
   lights: 'mixed', switchChance: null, longestSpell: null, lightFade: TIMING.lightFade,
   moods: null, clashOnly: false, maxSameAnswer: GUESTS.maxSameAnswer,
@@ -84,7 +85,8 @@ export const DEV: { title: string; about: string; controls: Control[] }[] = [
     { kind: 'slider', key: 'seed', label: 'Guest order', min: 0, max: 50, step: 1, note: '0 deals new guests each time. Any other number repeats the same guests, to compare players fairly.' },
   ] },
   { title: 'Ride', about: 'The lift, its floors and its gate', controls: [
-    { kind: 'slider', key: 'startRide', label: 'First ride', min: 1, max: 12, step: 1, note: 'Which ride a shift starts on. Later rides are harder.' },
+    { kind: 'toggle', key: 'infinite', label: 'Infinite mode', note: 'The ride never reaches the ground floor, and mistakes never end it or restart it. To stop, pause and choose “End shift”. Replaces “Floors”, “Endless lives” and “Carry on”.' },
+    { kind: 'slider', key: 'startRide', label: 'First ride', min: 1, max: 12, step: 1, note: 'Which ride a shift starts on. Later rides are harder. Infinite mode stays on this ride.' },
     { kind: 'slider', key: 'floors', label: 'Floors', min: 4, max: 40, step: 1, note: 'How many guests to answer in each ride.' },
     { kind: 'slider', key: 'rideTime', label: 'Travel time', min: 700, max: 4000, step: 50, unit: ' ms', note: 'Time between floors. The light changes halfway through it.' },
     { kind: 'slider', key: 'gateOpen', label: 'Gate opening', min: 200, max: 600, step: 20, unit: ' ms', note: 'How long the gate takes to open. Slower hides the face for longer, which adds to reaction times.' },
