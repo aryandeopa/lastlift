@@ -1,5 +1,5 @@
 import type { Sound } from './audio/sound';
-import { IDLE_TURNS, LESSON_RIDES, LESSONS, Light, MOTION, PLACE, ROW, REASONS, TIMING, TRAVEL } from './config';
+import { IDLE_TURNS, LESSONS, Light, MOTION, PLACE, ROW, REASONS, TIMING, TRAVEL } from './config';
 import { TIMING_VERSION, type InputType, type TurnResult } from './data/record';
 import { between, Rng } from './game/random';
 import type { Answer } from './game/rules';
@@ -90,7 +90,7 @@ export class Play {
 
   constructor(
     private stage: Stage, readonly shift: Shift, private rng: Rng,
-    private sound: Sound, private settings: { readonly calm: boolean; readonly taught: boolean }, private events: PlayEvents,
+    private sound: Sound, private settings: { readonly calm: boolean }, private events: PlayEvents,
   ) {
     this.board(performance.now());
   }
@@ -235,14 +235,12 @@ export class Play {
     this.stage.blendLight(nightness(this.ride.turn.light));
     this.sound.ambience(this.ride.turn.light);
     this.stage.setDoors(0);
-    // Only for those who skipped the guided tries. Everyone else goes straight into the game.
     this.enter('boarding', now, this.teach() ? TIMING.readLine : TIMING.settle);
   }
 
-  /** Shows the rule for the floor ahead, if this player still needs it. */
+  /** Shows the rule for the floor ahead, if dev mode asks for it. */
   private teach() {
-    const { tips } = this.setup, wanted = tips === 'always' || (tips === 'first' && !this.settings.taught && this.ride.number <= LESSON_RIDES);
-    const needed = wanted && !this.ride.atGround;
+    const needed = this.setup.tips === 'always' && !this.ride.atGround;
     this.events.lesson(needed ? LESSONS[this.nextLight()] : null);
     return needed;
   }

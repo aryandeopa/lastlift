@@ -109,7 +109,7 @@ function startStory() {
       for (const b of document.querySelectorAll<HTMLElement>('[data-answer]')) b.classList.toggle('hint', b.dataset.answer === hint);
     },
     blackout,
-    done: () => { settings.taught = true; void behindBlackout(() => startRide(newShift())); },
+    done: () => { void behindBlackout(() => startRide(newShift())); },
   });
   if (import.meta.env.DEV) Object.assign(window, { story, stage });
 }

@@ -212,7 +212,7 @@ function bricks() {
 }
 
 /** The lift's floor: midnight marble inlaid with brass fans, round an ivory star, a little chipped. */
-export function marble(): { group: Group; stone: Mesh; material: MeshStandardMaterial } {
+export function marble(): { group: Group; stone: Mesh; material: MeshStandardMaterial; behind: MeshStandardMaterial } {
   const { half, near, far, length, star, night, vein, ivory, wine, gold, chip, under, chips, cracks, px } = TRAVEL.floor;
   const W = Math.round(half * 2 * px), H = Math.round(length * px);
   let seed = 7;
@@ -317,6 +317,7 @@ export function marble(): { group: Group; stone: Mesh; material: MeshStandardMat
   };
   const stone = lay(near, near + length, material);
   // Behind the camera nobody sees the pattern, only its colour in reflections.
-  lay(near + length, far, new MeshStandardMaterial({ color: night, roughness: 0.3 }));
-  return { group, stone, material };
+  const behind = new MeshStandardMaterial({ color: night, roughness: 0.3 });
+  lay(near + length, far, behind);
+  return { group, stone, material, behind };
 }

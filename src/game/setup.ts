@@ -34,7 +34,7 @@ export interface Setup {
   carryOn: boolean;
   shortMistakes: boolean;
   idleCheck: boolean;
-  tips: 'first' | 'always' | 'never';
+  tips: 'never' | 'always';
   showScore: boolean;
   readout: boolean;
 }
@@ -48,7 +48,7 @@ export const NORMAL: Readonly<Setup> = {
   moods: null, clashOnly: false, maxSameAnswer: GUESTS.maxSameAnswer,
   rideTime: null, gateOpen: TIMING.doorsOpen,
   lives: LIVES.start, endless: false, regain: LIVES.streakToRegain, carryOn: false, shortMistakes: false, idleCheck: IDLE_TURNS > 0,
-  tips: 'first', showScore: true, readout: false,
+  tips: 'never', showScore: true, readout: false,
 };
 
 type Of<T> = { [K in keyof Setup]: Setup[K] extends T ? K : never }[keyof Setup];
@@ -100,7 +100,7 @@ export const DEV: { title: string; about: string; controls: Control[] }[] = [
     { kind: 'toggle', key: 'idleCheck', label: 'Away check', note: `Pauses and asks “Still there?” after ${IDLE_TURNS} guests in a row with no answer.` },
   ] },
   { title: 'Screen', about: 'What players and testers can see', controls: [
-    { kind: 'choice', key: 'tips', label: 'Rule reminders', options: [['first', 'New players'], ['always', 'Always'], ['never', 'Never']], note: 'Shows the day or night rule above the buttons. New players see it in their first ride if they skipped the story.' },
+    { kind: 'choice', key: 'tips', label: 'Rule reminders', options: [['never', 'Never'], ['always', 'Always']], note: 'Shows the day or night rule above the buttons on every floor.' },
     { kind: 'toggle', key: 'showScore', label: 'Score', note: 'Shows points and right answers in a row.' },
     { kind: 'toggle', key: 'readout', label: 'Live numbers', note: 'Shows ride, floor, light, walk time and last reaction time while playing.' },
   ] },

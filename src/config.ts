@@ -206,12 +206,11 @@ export const REASONS = {
   sameKind: (kind: string) => `Both were ${kind}s. At night, let them in!`,
 };
 
-/** The rule for the light on each floor, shown in the first ride to those who skipped the guided tries. */
+/** The rule for the light on each floor. Only shown if dev mode asks for it. */
 export const LESSONS: Record<Light, string> = {
   day: 'Day: let in the same mood.',
   night: 'Night: humans with humans, mutants with mutants.',
 };
-export const LESSON_RIDES = 1;
 
 /** Presses faster than this many milliseconds are taps, not answers. Only used in the research figures. */
 export const SUMMARY = {
@@ -307,30 +306,45 @@ export const COLORS = {
  * `bulb` is the glowing ring in the lift's ceiling.
  */
 export const LIGHTS = {
+  // Day is bright and golden, night is dim and blue, so the two differ in brightness as well as colour.
   day: {
-    exposure: 1.1,
-    bulb: [1, 0.62, 0.24],
-    sun: { color: [1, 0.5, 0.14], intensity: 9, dir: [-0.138, -0.368, 0.92] },
-    window: { color: [1, 0.5, 0.12], intensity: 36 },
-    lobby: { color: [1, 0.76, 0.4], intensity: 8 },
-    sconce: { color: [1, 0.434, 0.117], intensity: 0.56 },
-    front: { color: [1, 0.72, 0.42], intensity: 10 },
-    ceiling: { color: [1, 0.68, 0.32], intensity: 16 },
-    guestFace: { color: [1, 0.8, 0.56], intensity: 15 },
-    env: { room: [0.13, 0.06, 0.018], floor: [0.07, 0.02, 0.006], window: [2.2, 1.05, 0.28], lamp: [4, 2.6, 1.3], intensity: 1 },
+    exposure: 1.25,
+    bulb: [1, 0.74, 0.36],
+    sun: { color: [1, 0.62, 0.24], intensity: 11, dir: [-0.138, -0.368, 0.92] },
+    window: { color: [1, 0.62, 0.22], intensity: 42 },
+    lobby: { color: [1, 0.82, 0.5], intensity: 12 },
+    sconce: { color: [1, 0.55, 0.2], intensity: 0.56 },
+    front: { color: [1, 0.8, 0.52], intensity: 14 },
+    ceiling: { color: [1, 0.78, 0.44], intensity: 22 },
+    guestFace: { color: [1, 0.85, 0.64], intensity: 16 },
+    env: { room: [0.13, 0.06, 0.018], floor: [0.07, 0.02, 0.006], window: [2.2, 1.05, 0.28], lamp: [4, 2.6, 1.3], intensity: 1.15 },
   },
   night: {
-    exposure: 1.32,
-    bulb: [0.2, 0.42, 1],
-    sun: { color: [0.275, 0.434, 1], intensity: 3.2, dir: [-0.135, -0.414, 0.9] },
-    window: { color: [0.156, 0.292, 1], intensity: 60 },
-    lobby: { color: [0.205, 0.275, 1], intensity: 11 },
-    sconce: { color: [1, 0.434, 0.117], intensity: 1.1 },
-    front: { color: [0.42, 0.55, 1], intensity: 10 },
-    ceiling: { color: [0.2, 0.36, 1], intensity: 14 },
-    guestFace: { color: [0.65, 0.75, 1], intensity: 9 },
-    env: { room: [0.045, 0.032, 0.06], floor: [0.03, 0.018, 0.035], window: [0.25, 0.42, 1.3], lamp: [0.9, 1.7, 4], intensity: 1 },
+    exposure: 1.12,
+    bulb: [0.1, 0.3, 1],
+    sun: { color: [0.2, 0.36, 1], intensity: 3.2, dir: [-0.135, -0.414, 0.9] },
+    window: { color: [0.1, 0.24, 1], intensity: 60 },
+    lobby: { color: [0.13, 0.24, 1], intensity: 11 },
+    sconce: { color: [0.25, 0.4, 1], intensity: 0.8 },
+    front: { color: [0.6, 0.72, 1], intensity: 15 },
+    ceiling: { color: [0.1, 0.27, 1], intensity: 17 },
+    guestFace: { color: [0.82, 0.88, 1], intensity: 13 },
+    env: { room: [0.02, 0.028, 0.07], floor: [0.012, 0.016, 0.04], window: [0.15, 0.34, 1.3], lamp: [0.5, 1.4, 4], intensity: 1 },
   },
+} as const;
+
+/**
+ * What night does to things that stay red or gold even in blue light. The lift's paints are multiplied by these numbers.
+ * `lamps` turns down the lobby's warm bulbs. The moon is a thin crescent, so it cannot be mistaken for the sun by shape either.
+ */
+export const DUSK = {
+  paint: { G_A3202C: [0.1, 2.2, 7], G_5A2C17: [0.4, 1.1, 3.6], G_8A4A24: [0.3, 0.9, 4], G_3E1D10: [0.4, 1.1, 3], G_D9A441: [0.55, 0.85, 3.2] } as Record<string, readonly [number, number, number]>,
+  gate: [0.45, 0.8, 2.6],
+  floor: [0.25, 0.75, 2.2],
+  /** The plain floor behind the camera, which the ceiling reflects. */
+  behind: [0.08, 1.2, 4],
+  lamps: { G_FFD79A: 0.3, G_FFE0A8: 0.25 } as Record<string, number>,
+  moon: { colour: [0.62, 0.78, 1], glow: 3.4, size: 1.1, bite: -0.3 },
 } as const;
 
 /** Lighter settings for slow devices, best first. Bloom and bounced light go on the second step, floor reflections and traced rays on the last. */

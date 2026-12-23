@@ -73,7 +73,7 @@ Everything you can tune is in `src/config.ts`. Save the file while `npm run dev`
 | Difficulty levels, running and faster light changes | `DIFFICULTY` |
 | Limits on repeated answers and turns without a switch | `GUESTS` |
 | Hoodie and button colours | `COLORS` |
-| Day and night lighting | `LIGHTS` |
+| Day and night lighting | `LIGHTS`, and `DUSK` for the paint and the moon |
 | Cameras and where people stand | `CAMERA`, `PLACE` |
 | How the lift travels between floors, its gate and its marble floor | `TRAVEL` |
 | How people walk, stand and gesture in each mood | `BODY` |
@@ -132,7 +132,8 @@ Chosen while building:
 - Large, sharp screens are drawn slightly softer than their full resolution, because bloom and reflections would otherwise be too slow. Slow devices lose bloom and bounced light first, then floor reflections. The main menu is drawn sharper than a ride, and steps down by itself on slow devices.
 - "Ray tracing" here means rays traced in ordinary shaders: soft shadows and reflections of people in the lift's walls and floor, and light bounced between nearby things. The haze is only a few still, see-through sheets hung in the lobby. Nothing in it moves or is worked out live. Full ray tracing would be too slow for phones.
 - The gate is grand hotel brass, kept to simple shapes: solid doors with a star, rays and fans to match the lift's floor, under an open sunburst arch and between open side panels. Through those the old lobby, the shaft wall and the next lobby can be seen going past. In calm mode the view fades to dark and back instead.
-- The lift's own lamps change with the light: golden by day, moonlight blue by night. The brief kept them warm in both, but the gate now hides most of the lobby, so the change was easy to miss.
+- The lift's own lamps change with the light: golden by day, moonlight blue by night. The brief kept them warm in both, but the gate now hides most of the lobby, so the change was easy to miss. Day is bright. Night is darker, the lift's wood, brass and floor turn blue with it, and the full moon is now a crescent so it does not look like the sun.
+- The rule for the light is never shown during a normal shift. The opening story teaches it. Dev controls can show it on every floor.
 - The lift floor is midnight marble with inlaid brass fans, an ivory star and a few chips, not the checkered tiles in the lift model.
 - The interface follows the hotel (old brass and enamel, a little crooked and chipped, with Galindo and Caesar Dressing lettering) instead of the plain black and white in the brief. Lives are hotel key tags, and the score sits in a floor-counter plate at the top centre.
 - The characters and the hotel are rebuilt from the Blender file by `scripts/build-models.py`, with joined sleeves, rounded hands, new sleepy and scared faces, and a tidied but crooked roof sign. Run it on a copy of the file: `Blender -b copy.blend -P scripts/build-models.py -- <rebuilt>`. `Lift_shaft.glb` and `Mutant_slightly_sad.glb` are not used.

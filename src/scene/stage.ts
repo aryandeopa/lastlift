@@ -1,8 +1,8 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomToneMapping, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, Shape, ShapeGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import { CAMERA, COLORS, FINISH, Light, LIGHTS, PLACE, QUALITY, ROW, TRAVEL, Vec3 } from '../config';
+import { CAMERA, COLORS, DUSK, FINISH, Light, LIGHTS, PLACE, QUALITY, ROW, TRAVEL, Vec3 } from '../config';
 import type { Answer } from '../game/rules';
 import { Finish, lacquer, Mirror } from './finish';
 import { LightRig } from './lights';
@@ -53,6 +53,8 @@ export class Stage {
   private liftPolish = { value: 1 };
   /** The glowing ring in the lift's ceiling. */
   private bulb!: MeshStandardMaterial;
+  /** Paints that turn from their own colour to a cooler one at night. */
+  private dusk: { paint: Color; day: Color; night: Color }[] = [];
   private quality = 0;
   private menu = false;
   private menuStep = 0;
@@ -106,10 +108,15 @@ export class Stage {
       if (material.name.startsWith('G_FFE6B5')) this.bulb = material;
       const gloss = FINISH.lacquer[material.name.slice(0, 8)];
       if (gloss) lacquer(material, gloss, this.bodies, this.bodyLight);
+      const tint = DUSK.paint[material.name.slice(0, 8)];
+      if (tint) this.cools(material, tint);
     });
+    moonlit(models.Lobby_night);
     if (!brass || !this.bulb) throw new Error('Lift.glb has no brass or no lamp');
     const floor = marble();
     this.mirror.polish(floor.stone, floor.material, this.liftPolish, this.bodies);
+    this.cools(floor.material, DUSK.floor);
+    this.cools(floor.behind, DUSK.behind);
     this.scene.add(floor.group);
     this.shaft = new Shaft(brass);
     this.scene.add(this.shaft.group);
@@ -117,6 +124,7 @@ export class Stage {
     this.doorR = movable(lift, 'DoorR');
     brassGate(this.doorL, -1);
     brassGate(this.doorR, 1);
+    for (const door of [this.doorL, this.doorR]) eachMesh(door, (_, material) => { if (material.name.startsWith('G_C99A48')) this.cools(material, DUSK.gate); });
     this.rig = new LightRig(r, this.scene);
     this.scene.add(this.haze.group, this.row.group);
 
@@ -139,7 +147,8 @@ export class Stage {
     for (const c of cast) c.visible = false;
     this.renderer.shadowMap.needsUpdate = true;
 const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); eachMesh(set, (_, m) => all.add(m)); return [...all]; };
-    this.haze.group.visible = false;
+    // Neither the haze nor the red glare of a row belongs in the reflections.
+    this.haze.group.visible = this.row.group.visible = false;
     this.rig.photograph((light) => {
       this.arrive(light);
       this.setLight(light);
@@ -147,7 +156,7 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     }, { day: paint(this.models.Lobby_day), night: paint(this.models.Lobby_night) });
     // The reflections above have seen all of the lobbies. From now on only the doorway's view of them counts.
     for (const lobby of [this.models.Lobby_day, this.models.Lobby_night]) emptyUnseen(lobby);
-    this.haze.group.visible = true;
+    this.haze.group.visible = this.row.group.visible = true;
     for (const c of cast) c.visible = true;
     this.models.Lobby_day.visible = this.models.Lobby_night.visible = true;
     this.shaft.showAll();
@@ -204,11 +213,17 @@ const paint = (set: Object3D) => { const all = new Set<MeshStandardMaterial>(); 
     this.roll = roll;
   }
 
-  /** 0 is day, 1 is night. Lights only: the lobbies change in `descend`. */
+  private cools({ color }: MeshStandardMaterial, [r, g, b]: readonly [number, number, number]) {
+    if (this.dusk.some((d) => d.paint === color)) return;
+    this.dusk.push({ paint: color, day: color.clone(), night: new Color(color.r * r, color.g * g, color.b * b) });
+  }
+
+  /** 0 is day, 1 is night. Only numbers change, never a shader. The lobbies change in `descend`. */
   blendLight(t: number) {
     this.lightAt = t;
     this.bodyLight.value.copy(lampLight(t));
     this.bulb.emissive.setRGB(...LIGHTS.day.bulb).lerp(NIGHT_BULB, t);
+    for (const { paint, day, night } of this.dusk) paint.copy(day).lerp(night, t);
     this.rig.blend(t, this.dim, this.red);
   }
 
@@ -416,6 +431,28 @@ function contactShadow() {
   return patch;
 }
 const CONTACT = new PlaneGeometry(0.95, 0.7);
+
+/** Turns down the lobby's warm bulbs and swaps the full moon, which looks just like the sun, for a crescent. */
+function moonlit(lobby: Object3D) {
+  let full: Mesh | undefined;
+  eachMesh(lobby, (mesh, material) => {
+    material.emissiveIntensity *= DUSK.lamps[material.name.slice(0, 8)] ?? 1;
+    if (material.name.startsWith('G_F1F4FF')) full = mesh;
+  });
+  if (!full) throw new Error('Lobby_night.glb has no moon');
+  const { colour, glow, size, bite } = DUSK.moon, material = full.material as MeshStandardMaterial;
+  material.emissive.setRGB(...colour);
+  material.emissiveIntensity = glow;
+  material.color.setRGB(0, 0, 0);
+  full.geometry.computeBoundingBox();
+  const box = full.geometry.boundingBox!, at = box.getCenter(new Vector3()), r = ((box.max.x - box.min.x) / 2) * size;
+  // The outer edge is most of a circle. The inner edge is a wider curve between the same two tips.
+  const open = 0.85, tip = new Vector2(Math.cos(open), Math.sin(open)), back = tip.x + bite, wide = Math.hypot(back - tip.x, tip.y), turn = Math.atan2(tip.y, tip.x - back);
+  const shape = new Shape();
+  shape.absarc(0, 0, r, open, Math.PI * 2 - open, false);
+  shape.absarc(back * r, 0, wide * r, -turn, turn - Math.PI * 2, true);
+  full.geometry = new ShapeGeometry(shape, 40).rotateZ(-0.45).translate(at.x, at.y, box.max.z);
+}
 
 /** The lift model stops at z = 2.5. In portrait the camera sees past that, so carry the room on behind it. */
 function liftExtension(lift: Object3D): Group {

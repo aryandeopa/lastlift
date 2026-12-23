@@ -44,8 +44,9 @@ function fakeStage() {
 function game(ride = 3, calm = false, over: Partial<Setup> = {}) {
   let now = performance.now() + 100;
   const stage = fakeStage(), turns: TurnResult[] = [];
-  const events = new Proxy({ record: (t: TurnResult) => { turns.push(t); } }, { get: (e, key) => (key in e ? e[key as 'record'] : () => undefined) });
-  const play = new Play(stage as unknown as Stage, new Shift(ride, seeded(5), { ...NORMAL, ...over }), seeded(5), quiet<Sound>(), { calm, taught: true }, events as never);
+  const lessons: (string | null)[] = [];
+  const events = new Proxy({ record: (t: TurnResult) => { turns.push(t); }, lesson: (line: string | null) => { lessons.push(line); } }, { get: (e, key) => (key in e ? e[key as 'record'] : () => undefined) });
+  const play = new Play(stage as unknown as Stage, new Shift(ride, seeded(5), { ...NORMAL, ...over }), seeded(5), quiet<Sound>(), { calm }, events as never);
   let waited = 0, shown = 0;
   const frame = () => {
     now += 16;
@@ -71,7 +72,7 @@ function game(ride = 3, calm = false, over: Partial<Setup> = {}) {
     play.press(which, now, 'keyboard');
   };
   return {
-    play, stage, turns, frame, until, toWalk, answer,
+    play, stage, turns, lessons, frame, until, toWalk, answer,
     get now() { return now; }, get counts() { return { waited, shown }; },
     pause(ms: number) { play.pause(now); now += ms; pausedFor += ms; play.resume(now); },
   };
@@ -165,6 +166,15 @@ describe('dev mode', () => {
     }
     expect(g.turns.map((t) => t.correct)).toEqual([false, false, false, false]);
     expect(g.play.shift.lives).toBe(3);
+  });
+  it('shows the rule only when asked to', () => {
+    for (const [tips, some] of [['never', false], ['always', true]] as const) {
+      const g = game(1, false, { tips });
+      g.toWalk();
+      g.answer();
+      g.toWalk();
+      expect(g.lessons.some(Boolean)).toBe(some);
+    }
   });
   it('never stops to ask, if told not to', () => {
     const g = game(3, false, { idleCheck: false, endless: true, carryOn: true });
