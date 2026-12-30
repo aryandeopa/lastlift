@@ -14,6 +14,31 @@ const pointer = (e: PointerEvent): InputType => (e.pointerType === 'touch' || e.
 export const pressedAt = (stamp: number, now: number) => (stamp <= now && now - stamp <= TIMING.oldestPress ? stamp : now);
 const when = (e: Event) => pressedAt(e.timeStamp, performance.now());
 
+/** How many times each button has gone down. */
+const sunk = new WeakMap<Element, number>();
+/** Shows a button going down for at least a moment, however short the tap. Returns how to let it up. */
+function sink(button: Element) {
+  const from = performance.now(), press = (sunk.get(button) ?? 0) + 1;
+  sunk.set(button, press);
+  button.classList.add('pressed');
+  return () => setTimeout(() => {
+    // Pressed again since: the newer press lets it up.
+    if (sunk.get(button) === press) button.classList.remove('pressed');
+  }, Math.max(0, TIMING.buttonDown - (performance.now() - from)));
+}
+
+/** Every button on the page answers a touch at once. Phones often skip the browser's own pressed look. */
+export function showPresses() {
+  addEventListener('pointerdown', (e) => {
+    const button = e.button === 0 && e.target instanceof Element && e.target.closest('button');
+    if (!button) return;
+    const up = sink(button), { pointerId } = e, ends = new AbortController();
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      addEventListener(type, (end) => { if (end.pointerId === pointerId) { ends.abort(); up(); } }, { signal: ends.signal });
+    }
+  });
+}
+
 /** Buttons on the page, buttons in the lift, and keys all report the same way. */
 export function listen(stage: Stage, press: (which: Answer, at: number, input: InputType) => void, playing: () => boolean) {
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-answer]')) {
@@ -36,6 +61,7 @@ export function listen(stage: Stage, press: (which: Answer, at: number, input: I
     const which = KEYS[e.code];
     if (!which || !playing() || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault();
+    sink(document.querySelector(`[data-answer="${which}"]`)!)();
     press(which, when(e), 'keyboard');
   });
 }

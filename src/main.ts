@@ -12,7 +12,7 @@ import { loadModels } from './scene/load';
 import { Stage } from './scene/stage';
 import { Story } from './story';
 import { TitleView } from './scene/title';
-import { listen } from './ui/input';
+import { listen, showPresses } from './ui/input';
 import { drawHud, drawOver, drawWon, el, lesson, show, showHud, warn, type Panel } from './ui/screens';
 import { drawResults } from './ui/results';
 import { loadSettings, saveSettings } from './ui/settings';
@@ -221,6 +221,7 @@ el('set-calm').addEventListener('change', (e) => { settings.calm = (e.target as 
 
 click('open-results', () => void drawResults(goBack).then(() => openOver('dev', 'results')));
 
+showPresses();
 listen(stage, (which, at, input) => (story ? story.press(which) : play?.press(which, at, input)), () => (story ? !story.paused : !!play && !play.paused && !play.finished));
 addEventListener('keydown', (e) => {
   if (e.code !== 'Escape' || e.repeat || changing) return;
