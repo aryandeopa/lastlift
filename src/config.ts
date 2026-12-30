@@ -109,6 +109,8 @@ export const TIMING = {
   /** The same, when there is a line to read first. */
   readLine: 1900,
   screenFade: 300,
+  /** A press stamped longer ago than this has a faulty stamp, and counts from when it arrived. */
+  oldestPress: 150,
   /** A gap this long between frames means the tab slept, so the turn is dealt again. */
   stalledFrame: 1000,
 };
